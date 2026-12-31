@@ -38,10 +38,7 @@ InkBridge turns your iPad into a wireless writing pad for the note you are editi
 
 ## How it works
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.png">
-  <img src="docs/images/how-it-works-light.png" alt="The iPad connects over your Wi-Fi or Tailscale to Obsidian on your computer. The InkBridge plugin runs a small local server, and each drawing lands in your note as an SVG plus an editable JSON file." width="100%">
-</picture>
+<p align="center"><img src="docs/images/how-it-works.png" alt="The iPad connects over your Wi-Fi or Tailscale to Obsidian on your computer. The InkBridge plugin runs a small local server, and each drawing lands in your note as an SVG plus an editable JSON file." width="100%"></p>
 
 The plugin runs a small web server inside Obsidian. Your iPad opens it in Safari, so there is no app to install, only a Home Screen icon. Pair the iPad once; after that it reconnects by itself.
 

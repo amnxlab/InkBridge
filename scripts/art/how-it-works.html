@@ -1,7 +1,10 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="art.css">
-<script>if (location.search.includes("light")) document.documentElement.className = "light";</script>
+<script>if (location.search.includes("light")) document.documentElement.className = "light";
+if (location.search.includes("panel")) document.documentElement.classList.add("panel");</script>
 <style>
   #root { display: inline-block; padding: 18px; }
+  /* one image for every page colour: the diagram on its own dark panel */
+  .panel #root { padding: 30px 32px; background: var(--ink); border-radius: 22px; }
   .flow { display: flex; align-items: stretch; gap: 0; }
   .node { width: 250px; border-radius: 18px; background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 22px 20px 20px; }
   .node svg { width: 46px; height: 46px; margin-bottom: 12px; }

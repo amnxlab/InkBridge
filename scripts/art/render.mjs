@@ -16,8 +16,8 @@ const pages = [
   ["banner.html", "banner.png", "", "body"],
   ["social.html", "social-preview.png", "", "#root", 1], // GitHub social preview: 1280x640, under 1 MB
   ["hero.html", "hero.png", "", "#root"],
-  ["how-it-works.html", "how-it-works-dark.png", "?dark", "#root"],
-  ["how-it-works.html", "how-it-works-light.png", "?light", "#root"],
+  // One opaque image: the Obsidian directory's listing page does not support <picture> light/dark variants.
+  ["how-it-works.html", "how-it-works.png", "?panel", "#root"],
   ["tools.html", "tools.png", "", "#root"],
   ["text.html", "handwriting-to-text.png", "", "#root"],
   ["text-panel.html", "text-panel.png", "", "#root"],
@@ -41,7 +41,9 @@ try {
   const page = await connectPage(DBG, (t) => t.type === "page");
   await page.send("Page.enable");
   await page.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  const only = process.argv.slice(2); // e.g. node scripts/art/render.mjs how-it-works.png
   for (const [file, outName, query, root, scale = 2] of pages) {
+    if (only.length && !only.includes(outName)) continue;
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 2, mobile: false });
     await page.send("Page.navigate", { url: pathToFileURL(path.resolve("scripts/art", file)).href + query });
     await sleep(300);
