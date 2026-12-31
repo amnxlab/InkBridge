@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 — 2026-12-31
+
+- README: the "How it works" diagram is one image on its own dark background, so it also shows on the Obsidian community directory listing (which does not support light/dark `<picture>` variants). No plugin changes.
+
 ## 0.2.3 — 2026-12-31
 
 Changes from the Obsidian community directory's automated review:
