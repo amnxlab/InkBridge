@@ -39,8 +39,8 @@ const V = PROTOCOL_VERSION;
 export class SessionManager {
   private session: Session | null = null;
   private queue: Promise<unknown> = Promise.resolve();
-  private autosaveTimer: ReturnType<typeof setInterval> | null = null;
-  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveTimer: number | null = null;
+  private previewTimer: number | null = null;
   private listeners = new Set<(e: ManagerEvent) => void>();
   private net: Broadcaster | null = null;
 
@@ -269,7 +269,7 @@ export class SessionManager {
     s.dirty = true;
     s.doc.modified = this.host.now();
     if (!this.previewTimer) {
-      this.previewTimer = setTimeout(() => {
+      this.previewTimer = window.setTimeout(() => {
         this.previewTimer = null;
         const cur = this.session;
         if (cur) this.host.livePreview(cur.drawingId, this.render(cur));
@@ -283,8 +283,8 @@ export class SessionManager {
 
   // ---------- autosave & drafts ----------
   private armAutosave(): void {
-    if (this.autosaveTimer) clearInterval(this.autosaveTimer);
-    this.autosaveTimer = setInterval(() => void this.run(() => this.autosave()), Math.max(1000, this.opts.autosaveMs));
+    if (this.autosaveTimer) window.clearInterval(this.autosaveTimer);
+    this.autosaveTimer = window.setInterval(() => void this.run(() => this.autosave()), Math.max(1000, this.opts.autosaveMs));
   }
 
   private draftOf(s: Session): SessionDraft {
@@ -320,8 +320,8 @@ export class SessionManager {
   }
 
   dispose(): void {
-    if (this.autosaveTimer) clearInterval(this.autosaveTimer);
-    if (this.previewTimer) clearTimeout(this.previewTimer);
+    if (this.autosaveTimer) window.clearInterval(this.autosaveTimer);
+    if (this.previewTimer) window.clearTimeout(this.previewTimer);
     this.autosaveTimer = this.previewTimer = null;
   }
 

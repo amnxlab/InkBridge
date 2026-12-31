@@ -253,7 +253,7 @@ export class Board {
   }
 
   private schedule(): void {
-    if (!this.frame) this.frame = requestAnimationFrame(() => this.paint());
+    if (!this.frame) this.frame = window.requestAnimationFrame(() => this.paint());
   }
 
   private inkColor(c: string): string {

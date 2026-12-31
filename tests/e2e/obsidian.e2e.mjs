@@ -4,7 +4,7 @@
 // Your normal Obsidian and vaults are not touched. Port 18766 (set in the test vault's data.json).
 //   node tests/e2e/obsidian.e2e.mjs
 import { spawn, execSync } from "child_process";
-import { promises as fs, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
+import { promises as fs, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import os from "os";
 import path from "path";
 import WebSocket from "ws";
@@ -365,6 +365,28 @@ try {
   const saved4 = await ipad.next("DRAWING_SAVED");
   const j4 = JSON.parse(await fs.readFile(path.join(DRAW_DIR, s4.session.drawingId + ".json"), "utf8"));
   check("no ink lost across the crash (3 strokes committed)", saved4.committed && j4.strokes.length === 3);
+
+  // ---- settings tab: declarative definitions render, and a control saves ----
+  {
+    await page.js(`(() => { app.setting.open(); app.setting.openTabById("inkbridge"); })()`);
+    const tabText = () => page.js(`(app.setting.activeTab?.containerEl?.textContent ?? "")`);
+    await waitFor(async () => (await tabText()).includes("Drawings folder"), 8000, "InkBridge settings tab");
+    const text = await tabText();
+    const want = ["Server enabled", "Address for the iPad", "Paired devices", "E2E iPad", "Restart server", "Include grid in saved SVG", "Drawings folder"];
+    check("settings tab renders every section (declarative API)", want.every((w) => text.includes(w)), want.filter((w) => !text.includes(w)).join(", "));
+    const grid = () => ib("ib.settings.exportGrid");
+    const before = await grid();
+    const flip = `(() => { const el = app.setting.activeTab.containerEl; const row = [...el.querySelectorAll(".setting-item")].find(r => r.querySelector(".setting-item-name")?.textContent === "Include grid in saved SVG"); row?.querySelector(".checkbox-container")?.click(); return !!row; })()`;
+    const found = await page.js(flip);
+    await waitFor(async () => (await grid()) !== before, 5000, "toggle saved").catch(() => undefined);
+    const after = await grid();
+    const saved = JSON.parse(readFileSync(path.join(VAULT, ".obsidian", "plugins", "inkbridge", "data.json"), "utf8")).exportGrid;
+    check("a settings toggle updates and saves the setting", found && after === !before && saved === after);
+    await page.js(flip);
+    await waitFor(async () => (await grid()) === before, 5000, "toggle restored").catch(() => undefined);
+    await page.js(`app.setting.close()`);
+    await sleep(300);
+  }
 
   // ---- optional: README screenshots with real Apple Pencil strokes (--showcase) ----
   if (process.argv.includes("--showcase")) {

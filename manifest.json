@@ -1,8 +1,8 @@
 {
   "id": "inkbridge",
   "name": "InkBridge",
-  "version": "0.2.2",
-  "minAppVersion": "1.5.0",
+  "version": "0.2.3",
+  "minAppVersion": "1.13.0",
   "description": "Handwrite and sketch in your desktop notes from an iPad with Apple Pencil. Ink appears live at the cursor and is saved as editable SVG. No cloud.",
   "author": "AMNLAB",
   "authorUrl": "https://github.com/amnxlab",

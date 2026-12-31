@@ -16,6 +16,9 @@ import { WindowsInkRecognizer } from "../src/recognition/windows-ink";
 import { makeRecognizeHandler } from "../src/recognition/handler";
 import { FsHost } from "../tests/fs-host";
 
+// The plugin calls window.setTimeout & co. (Obsidian always has a window); this dev server runs in plain Node.
+(globalThis as unknown as { window?: typeof globalThis }).window ??= globalThis;
+
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
 const flag = (k: string) => process.argv.includes(k);
 

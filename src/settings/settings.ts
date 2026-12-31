@@ -58,7 +58,7 @@ export function safeFolder(input: string, configDir: string): string | null {
   const p = input.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\.\//, "").replace(/\/$/, "").trim();
   if (p === "" || p.startsWith("/") || /^[a-zA-Z]:/.test(p)) return null;
   const parts = p.split("/");
-  if (parts.some((s) => s === "" || s === "." || s === ".." || /[<>:"|?*\u0000-\u001f]/.test(s))) return null;
-  if (parts[0] === configDir || parts[0] === ".obsidian" || parts[0] === ".trash") return null;
+  if (parts.some((s) => s === "" || s === "." || s === ".." || Array.from(s).some((ch) => '<>:"|?*'.includes(ch) || (ch.codePointAt(0) ?? 0) <= 0x1f))) return null;
+  if (parts[0] === configDir || parts[0] === ".trash") return null;
   return parts.join("/");
 }

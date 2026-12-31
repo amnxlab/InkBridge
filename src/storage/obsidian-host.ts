@@ -36,7 +36,9 @@ export class ObsidianHost implements DrawingHost {
   private find(name: string): TFile | null {
     const inFolder = this.app.vault.getAbstractFileByPath(normalizePath(`${this.folder()}/${name}`));
     if (inFolder instanceof TFile) return inFolder;
-    return this.app.vault.getFiles().find((f) => f.name === name) ?? null;
+    // Moved elsewhere in the vault: resolve it the way Obsidian resolves ![[name]].
+    const moved = this.app.metadataCache.getFirstLinkpathDest(name, "");
+    return moved && moved.name === name ? moved : null;
   }
 
   svgFile(id: string): TFile | null {
@@ -117,11 +119,25 @@ export class ObsidianHost implements DrawingHost {
       const f = this.app.vault.getAbstractFileByPath(p);
       if (f instanceof TFile && f.extension === "md" && referencesDrawing(await this.noteText(f), id)) out.push(p);
     }
-    if (out.length === 0) {
-      // Metadata cache may lag behind; fall back to a full scan (cached reads, only on commit).
-      for (const f of this.app.vault.getMarkdownFiles()) if (referencesDrawing(await this.app.vault.cachedRead(f), id)) out.push(f.path);
+    if (out.length === 0 && svg) {
+      // The link index can lag behind a note that was just written: let it settle once, then look again.
+      await this.linksSettled();
+      for (const [src, targets] of Object.entries(this.app.metadataCache.resolvedLinks)) {
+        if (!targets[svg.path] || out.includes(src)) continue;
+        const f = this.app.vault.getAbstractFileByPath(src);
+        if (f instanceof TFile && f.extension === "md" && referencesDrawing(await this.noteText(f), id)) out.push(src);
+      }
     }
     return out;
+  }
+
+  private linksSettled(ms = 1500): Promise<void> {
+    return new Promise((done) => {
+      const cache = this.app.metadataCache;
+      const finish = (): void => { cache.offref(ref); window.clearTimeout(timer); done(); };
+      const ref = cache.on("resolved", finish);
+      const timer = window.setTimeout(finish, ms);
+    });
   }
 
   async removeEmbed(notePath: string, id: string): Promise<boolean> {
@@ -160,7 +176,7 @@ export class ObsidianHost implements DrawingHost {
     return normalizePath(`${this.pluginDir}/drafts/session.json`);
   }
 
-  async loadDraft(): Promise<unknown | null> {
+  async loadDraft(): Promise<unknown> {
     const p = this.draftPath();
     if (!(await this.app.vault.adapter.exists(p))) return null;
     try {

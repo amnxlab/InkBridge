@@ -25,7 +25,7 @@ export class LivePreview {
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     this.live.set(id, { url, file });
     this.patch();
-    if (prev) setTimeout(() => URL.revokeObjectURL(prev.url), 2000); // let in-flight loads finish
+    if (prev) window.setTimeout(() => URL.revokeObjectURL(prev.url), 2000); // let in-flight loads finish
     this.startObserving();
   }
 
@@ -55,7 +55,7 @@ export class LivePreview {
   private startObserving(): void {
     if (this.observer) return;
     this.observer = new MutationObserver(() => {
-      if (!this.frame) this.frame = requestAnimationFrame(() => {
+      if (!this.frame) this.frame = window.requestAnimationFrame(() => {
         this.frame = 0;
         this.patch();
       });

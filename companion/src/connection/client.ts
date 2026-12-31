@@ -67,8 +67,8 @@ export class Connection {
   }
 
   private clearTimers() {
-    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
-    if (this.hbTimer !== null) clearInterval(this.hbTimer);
+    if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
+    if (this.hbTimer !== null) window.clearInterval(this.hbTimer);
     this.retryTimer = this.hbTimer = null;
   }
 
@@ -163,10 +163,10 @@ export async function requestPairing(deviceName: string): Promise<PairRequestRep
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: "PAIR_REQUEST", v: PROTOCOL_VERSION, deviceName }),
   });
-  return r.json();
+  return (await r.json()) as PairRequestReply | { type: "PAIR_REJECTED"; reason: string };
 }
 
 export async function pollPairing(requestId: string, pollSecret: string): Promise<PairStatusReply> {
   const r = await fetch(`/api/pair/status?id=${encodeURIComponent(requestId)}`, { headers: { "X-InkBridge-Poll": pollSecret }, cache: "no-store" });
-  return r.json();
+  return (await r.json()) as PairStatusReply;
 }

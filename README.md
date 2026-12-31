@@ -4,7 +4,7 @@
 
 <p align="center">
   <img alt="Version" src="https://img.shields.io/github/manifest-json/v/amnxlab/InkBridge?label=version&color=f7d57e">
-  <img alt="Obsidian 1.5+ desktop" src="https://img.shields.io/badge/Obsidian-1.5%2B%20desktop-7c3aed">
+  <img alt="Obsidian 1.13+ desktop" src="https://img.shields.io/badge/Obsidian-1.13%2B%20desktop-7c3aed">
   <img alt="Tested on Windows 11" src="https://img.shields.io/badge/tested%20on-Windows%2011-2563eb">
   <img alt="MIT license" src="https://img.shields.io/github/license/amnxlab/InkBridge?color=2fbf71">
 </p>
@@ -49,7 +49,7 @@ The plugin runs a small web server inside Obsidian. Your iPad opens it in Safari
 
 | | |
 |---|---|
-| **Computer** | Obsidian desktop 1.5 or later. Tested on Windows 11; macOS and Linux should work but are untested. |
+| **Computer** | Obsidian desktop 1.13 or later. Tested on Windows 11; macOS and Linux should work but are untested. |
 | **iPad** | Safari on a recent iPadOS, on the same network as the computer (or connected through [Tailscale](docs/SETUP.md)). |
 | **Pen** | Apple Pencil is the intended pen. You can also draw with a finger. |
 | **Handwriting to text** | Windows only (it uses the recognizer built into Windows). |

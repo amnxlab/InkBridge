@@ -4,7 +4,6 @@
 .inkbridge-urls code.lan { font-weight: 600; }
 .inkbridge-hint { font-size: var(--font-ui-small); background: var(--background-secondary); padding: 8px 10px; border-radius: 6px; }
 .inkbridge-muted { color: var(--text-muted); font-size: var(--font-ui-small); }
-.inkbridge-invalid { border-color: var(--text-error) !important; }
 .inkbridge-tls .setting-item-description { white-space: normal; }
 .inkbridge-settings .setting-item-description { white-space: pre-line; }
 /* subtle hint that an embed is showing live ink from the iPad */

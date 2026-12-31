@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 — 2026-12-31
+
+Changes from the Obsidian community directory's automated review:
+
+- Requires Obsidian 1.13 or later.
+- The settings tab uses Obsidian's declarative settings API, so InkBridge settings appear in Obsidian's settings search. Port and HTTPS changes are applied with one **Restart server** button; the drawings folder shows an inline message when the path is not allowed.
+- Releases carry GitHub build provenance attestations for `main.js`, `manifest.json` and `styles.css`, and are published directly when a version tag is pushed.
+- The plugin no longer lists every file in the vault: a moved drawing is found through Obsidian's link index, the way `![[…]]` embeds are resolved.
+- Timers use `window.setTimeout` and friends, for popout-window compatibility.
+- No `!important` and no scrollbar-hiding CSS; no control-character regular expressions; no hard-coded `.obsidian` folder name; stricter types where values come from JSON.
+- The iPad page builds its font buttons and shape icon with DOM methods instead of HTML strings, and no longer reads the user agent to suggest a device name.
+
 ## 0.2.2 — 2026-12-31
 
 - Drawing files are now updated with `Vault.process` (atomic), as the Obsidian plugin guidelines recommend.

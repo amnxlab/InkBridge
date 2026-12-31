@@ -66,7 +66,7 @@ const MAX_PENDING = 3;
 interface Conn extends ClientConn {
   ws: WebSocket;
   authed: boolean;
-  authTimer: ReturnType<typeof setTimeout> | null;
+  authTimer: number | null;
 }
 
 const fill = (a: Uint8Array) => {
@@ -80,7 +80,7 @@ export class InkServer {
   private conns = new Set<Conn>();
   private sockets = new Set<Socket>();
   private nextId = 1;
-  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private heartbeat: number | null = null;
   private pairingUntil = 0;
   private pending = new Map<string, PendingPair>();
   private pairHits = new Map<string, number[]>();
@@ -140,14 +140,14 @@ export class InkServer {
     });
     this.server = server;
     this.wss = wss;
-    this.heartbeat = setInterval(() => this.sweep(), 5_000);
+    this.heartbeat = window.setInterval(() => this.sweep(), 5_000);
   }
 
   async stop(): Promise<void> {
-    if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.heartbeat) window.clearInterval(this.heartbeat);
     this.heartbeat = null;
     for (const c of this.conns) {
-      if (c.authTimer) clearTimeout(c.authTimer);
+      if (c.authTimer) window.clearTimeout(c.authTimer);
       c.ws.terminate();
     }
     this.conns.clear();
@@ -233,7 +233,7 @@ export class InkServer {
       },
     };
     this.conns.add(conn);
-    conn.authTimer = setTimeout(() => {
+    conn.authTimer = window.setTimeout(() => {
       if (!conn.authed) {
         conn.send({ v: PROTOCOL_VERSION, type: "AUTH_FAILED", reason: "timeout" });
         ws.close(4001, "auth timeout");
@@ -249,7 +249,7 @@ export class InkServer {
       }
       let msg: ClientMessage;
       try {
-        msg = parseClientMessage(data.toString());
+        msg = parseClientMessage(rawText(data));
       } catch (e) {
         const message = e instanceof ValidationError ? e.message : "bad message";
         if (!conn.authed) {
@@ -274,7 +274,7 @@ export class InkServer {
       });
     });
     ws.on("close", () => {
-      if (conn.authTimer) clearTimeout(conn.authTimer);
+      if (conn.authTimer) window.clearTimeout(conn.authTimer);
       this.conns.delete(conn);
       if (conn.authed) this.opts.hooks.onClosed(conn);
     });
@@ -293,7 +293,7 @@ export class InkServer {
       conn.ws.close(4001, "auth failed");
       return;
     }
-    if (conn.authTimer) clearTimeout(conn.authTimer);
+    if (conn.authTimer) window.clearTimeout(conn.authTimer);
     conn.authed = true;
     conn.deviceId = r.device.id;
     conn.deviceName = r.device.name;
@@ -417,7 +417,7 @@ export class InkServer {
     }
     if (!this.opts.hooks.canRelease()) return json(res, 409, { released: false, reason: "drawing in progress" });
     json(res, 200, { released: true });
-    setTimeout(() => {
+    window.setTimeout(() => {
       void this.stop().then(() => this.opts.hooks.onReleased());
     }, 50);
   }
@@ -467,4 +467,11 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
+}
+
+/** A WebSocket text frame as a string (ws hands it over as a Buffer, an ArrayBuffer or fragments). */
+function rawText(data: Buffer | ArrayBuffer | Buffer[]): string {
+  if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
+  if (data instanceof ArrayBuffer) return Buffer.from(data).toString("utf8");
+  return data.toString("utf8");
 }

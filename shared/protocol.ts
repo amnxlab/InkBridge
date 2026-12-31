@@ -176,7 +176,7 @@ export function parseClientMessage(raw: string): ClientMessage {
 
 export function parsePairRequest(body: unknown): PairRequestBody {
   if (!isObj(body) || body.type !== "PAIR_REQUEST" || body.v !== PROTOCOL_VERSION) throw new ValidationError("bad pair request");
-  const name = typeof body.deviceName === "string" ? body.deviceName.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40) : "";
+  const name = typeof body.deviceName === "string" ? Array.from(body.deviceName).filter((ch) => { const c = ch.codePointAt(0) ?? 0; return c > 0x1f && c !== 0x7f && ch !== "<" && ch !== ">"; }).join("").trim().slice(0, 40) : "";
   return { type: "PAIR_REQUEST", v: PROTOCOL_VERSION, deviceName: name || "iPad" };
 }
 

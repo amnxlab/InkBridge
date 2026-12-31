@@ -129,10 +129,15 @@ export function validateColor(v: unknown): InkColor {
   fail("bad color");
 }
 
+/** Control and bidi-override characters that never belong in drawing text (line breaks are handled separately). */
+function isBadTextChar(c: number): boolean {
+  return (c <= 0x1f && c !== 0x0a) || (c >= 0x7f && c <= 0x9f) || c === 0x200e || c === 0x200f || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+}
+
 /** Text from the network: no control characters except line breaks, bounded length and line count. */
 export function cleanText(v: unknown): string {
   if (typeof v !== "string") fail("bad text");
-  const t = v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, "").slice(0, LIMITS.maxTextChars);
+  const t = Array.from(v.replace(/\r\n?/g, "\n")).filter((ch) => !isBadTextChar(ch.codePointAt(0) ?? 0)).join("").slice(0, LIMITS.maxTextChars);
   const lines = t.split("\n");
   return (lines.length > LIMITS.maxTextLines ? lines.slice(0, LIMITS.maxTextLines) : lines).join("\n");
 }
@@ -145,7 +150,7 @@ export function validateStroke(v: unknown): Stroke {
   if (!isObj(v)) fail("stroke must be an object");
   if (typeof v.id !== "string" || !STROKE_ID_RE.test(v.id)) fail("bad stroke id");
   if (v.kind !== undefined && v.kind !== "hl" && v.kind !== "shape" && v.kind !== "text") fail("bad stroke kind");
-  const kind = v.kind as StrokeKind | undefined;
+  const kind = v.kind;
   const pts = v.pts;
   if (!Array.isArray(pts) || pts.length === 0 || pts.length % 3 !== 0) fail("bad stroke points");
   if (kind === "text" && pts.length !== 3) fail("text needs exactly one anchor point");

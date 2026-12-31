@@ -7,7 +7,8 @@ import { PROTOCOL_VERSION, type NoteInfo } from "../shared/protocol";
 import { DeviceStore } from "./connection/device-store";
 import { lanAddresses } from "./connection/net";
 import { InkServer, requestRelease, type Asset } from "./connection/server";
-import { COMPANION_ASSETS } from "./generated/assets";
+// Written by scripts/build.mjs before bundling (not committed): the iPad page and fonts, base64-encoded.
+import * as generated from "./generated/assets";
 import { LivePreview } from "./rendering/live-preview";
 import { SessionManager } from "./sessions/manager";
 import { DEFAULT_SETTINGS, type InkBridgeSettings } from "./settings/settings";
@@ -37,7 +38,8 @@ export default class InkBridgePlugin extends Plugin {
 
   override async onload(): Promise<void> {
     await this.loadSettings();
-    for (const [p, a] of Object.entries(COMPANION_ASSETS)) this.assets[p] = { type: a.type, body: Buffer.from(a.b64, "base64") };
+    const companion = (generated as { COMPANION_ASSETS: Record<string, { type: string; b64: string }> }).COMPANION_ASSETS;
+    for (const [p, a] of Object.entries(companion)) this.assets[p] = { type: a.type, body: Buffer.from(a.b64, "base64") };
     // Trusted devices are per computer, so one pairing serves every vault.
     this.store = new DeviceStore(path.join(os.homedir(), ".inkbridge"));
     await this.store.load().catch((e) => console.error("InkBridge: device store", e));
@@ -429,4 +431,4 @@ export default class InkBridgePlugin extends Plugin {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));

@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-31T07:20:36.419Z",
+  "at": "2026-12-31T08:37:15.647Z",
   "obsidian": "1.16.2 (installer)",
   "results": [
     {
@@ -35,12 +35,12 @@
     {
       "name": "Ctrl+Alt+I starts a drawing pinned to the note",
       "ok": true,
-      "detail": "ink_dsdmoxgr3q"
+      "detail": "ink_adgmns584g"
     },
     {
       "name": "embed inserted on its own line right under the cursor line",
       "ok": true,
-      "detail": "[\"Drawings go below this line.\",\"![[ink_dsdmoxgr3q.svg]]\",\"\"]"
+      "detail": "[\"Drawings go below this line.\",\"![[ink_adgmns584g.svg]]\",\"\"]"
     },
     {
       "name": "placeholder SVG exists before any ink",
@@ -115,7 +115,7 @@
     {
       "name": "editing updates the same files (rev 2), no duplicates",
       "ok": true,
-      "detail": "rev 2, files ink_dsdmoxgr3q.json,ink_dsdmoxgr3q.svg"
+      "detail": "rev 2, files ink_adgmns584g.json,ink_adgmns584g.svg"
     },
     {
       "name": "no unplaced drawings after rename",
@@ -140,7 +140,7 @@
     {
       "name": "after a crash Obsidian restores the unfinished drawing",
       "ok": true,
-      "detail": "{\"state\":\"recovering\",\"id\":\"ink_drox8ydb4e\",\"n\":2}"
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_ymx27ynfwx\",\"n\":2}"
     },
     {
       "name": "the paired iPad reconnects after restart without pairing",
@@ -153,7 +153,12 @@
       "detail": ""
     },
     {
-      "name": "showcase screenshots saved (real Pencil strokes in a clean note)",
+      "name": "settings tab renders every section (declarative API)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a settings toggle updates and saves the setting",
       "ok": true,
       "detail": ""
     },

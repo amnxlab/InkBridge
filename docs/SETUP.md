@@ -60,7 +60,7 @@ Tailscale encrypts the traffic between your devices, which plain HTTP on Wi-Fi d
 
 ## Changing the port
 
-*Settings → InkBridge → Port → Apply.* The address changes, so open the new address in Safari and add it to the Home Screen again (the old icon points at the old port). The pairing itself stays valid only if the new icon's storage still has it. Usually you pair once more.
+*Settings → InkBridge*: change **Port**, then select **Restart server** (under *Apply connection changes*). The address changes, so open the new address in Safari and add it to the Home Screen again (the old icon points at the old port). The pairing itself stays valid only if the new icon's storage still has it. Usually you pair once more.
 
 ## Several vaults
 

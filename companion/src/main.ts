@@ -243,12 +243,11 @@ function setWidth(w: number): void {
   savePrefs();
 }
 
-const SHAPE_ICONS: Record<ShapeKind, string> = {
-  line: '<path d="M5 19L19 5"/>',
-  arrow: '<path d="M5 19L19 5"/><path d="M11 5h8v8"/>',
-  rect: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
-  ellipse: '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
-};
+/** The toolbar shape icon copies the drawing from the matching button in the shape menu. */
+function shapeIconParts(kind: ShapeKind): Node[] {
+  const svg = document.querySelector(`[data-shape="${kind}"] svg`);
+  return svg ? Array.from(svg.children, (n) => n.cloneNode(true)) : [];
+}
 
 // ---------- UI rendering ----------
 function renderStatus(): void {
@@ -295,7 +294,7 @@ function swatch(c: string, data: Record<string, string>, label: string): HTMLBut
 function renderTools(): void {
   for (const b of document.querySelectorAll<HTMLElement>("[data-tool]")) b.classList.toggle("on", b.dataset.tool === board.tool);
   $("textTool").hidden = !canRecognize;
-  $("shapeIcon").innerHTML = SHAPE_ICONS[board.shape];
+  $("shapeIcon").replaceChildren(...shapeIconParts(board.shape));
   const st = style(inkTool());
   // recent colours (the colour values are our own palette/hex strings, validated below)
   const recent = $("recent");
@@ -311,12 +310,12 @@ function renderTools(): void {
   dot.style.opacity = inkTool() === "hl" ? "0.55" : "1";
   dot.className = st.color === "auto" ? "auto" : "";
   dot.style.background = st.color === "auto" ? "" : st.color;
-  ($("undo") as HTMLButtonElement).disabled = !session || !board.canUndo;
-  ($("redo") as HTMLButtonElement).disabled = !session || !board.canRedo;
+  $<HTMLButtonElement>("undo").disabled = !session || !board.canUndo;
+  $<HTMLButtonElement>("redo").disabled = !session || !board.canRedo;
   $("gridBtn").classList.toggle("on", board.background === "grid");
   $("handBtn").classList.toggle("on", board.fingerDraws);
   $("handBtn").title = board.fingerDraws ? "Fingers draw (tap to make fingers pan/zoom)" : "Fingers pan & zoom (tap to let fingers draw)";
-  const fin = $("finish") as HTMLButtonElement;
+  const fin = $<HTMLButtonElement>("finish");
   fin.disabled = !session || finishing;
   fin.textContent = finishing ? "Saving…" : "Finish";
   $("exportGrid").classList.toggle("on", !!session?.doc.exportGrid);
@@ -362,7 +361,7 @@ function toast(text: string, error = false): void {
   const t = $("toast");
   t.textContent = text;
   t.className = "toast show" + (error ? " error" : "");
-  clearTimeout(toastTimer);
+  window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.className = "toast"), error ? 6000 : 2600);
 }
 let savedTimer = 0;
@@ -370,7 +369,7 @@ function flashSaved(text: string): void {
   const s = $("saved");
   s.textContent = text;
   s.classList.add("show");
-  clearTimeout(savedTimer);
+  window.clearTimeout(savedTimer);
   savedTimer = window.setTimeout(() => s.classList.remove("show"), 1200);
 }
 
@@ -413,7 +412,7 @@ function openPop(id: string, anchor: HTMLElement): void {
 function renderSizePop(): void {
   const t = inkTool();
   const st = style(t);
-  ($("sizeRange") as HTMLInputElement).value = String(st.width);
+  $<HTMLInputElement>("sizeRange").value = String(st.width);
   $("sizeValue").textContent = `${st.width.toFixed(st.width < 2 ? 2 : 1).replace(/\.?0+$/, "")} — ${t === "hl" ? "highlighter" : t === "shape" ? "shapes" : "pen"}`;
   const prev = $("sizePreview");
   prev.style.height = `${Math.max(1, st.width * 2)}px`;
@@ -458,7 +457,7 @@ interface TextEdit {
 }
 let textEdit: TextEdit | null = null;
 let requestSeq = 1;
-const textInput = $("textInput") as HTMLTextAreaElement;
+const textInput = $<HTMLTextAreaElement>("textInput");
 
 /** Thin points out (the recognizer needs shape, not every Pencil sample). */
 function recognitionStrokes(strokes: Stroke[]): number[][] {
@@ -500,7 +499,7 @@ function onSelect(sel: Selection | null): void {
   openSheet("Handwriting → text", "Reading your handwriting…");
   textInput.value = "";
   textInput.disabled = true;
-  ($("textApply") as HTMLButtonElement).disabled = true;
+  $<HTMLButtonElement>("textApply").disabled = true;
   textEdit.timer = window.setTimeout(() => {
     if (textEdit?.requestId === requestId && textInput.disabled) {
       textInput.disabled = false;
@@ -512,7 +511,7 @@ function onSelect(sel: Selection | null): void {
 function onRecognized(m: Extract<ServerMessage, { type: "RECOGNIZED" }>): void {
   const te = textEdit;
   if (!te || m.requestId !== te.requestId) return;
-  clearTimeout(te.timer);
+  window.clearTimeout(te.timer);
   textInput.disabled = false;
   if (!m.ok) {
     $("textStatus").textContent = `${m.message} You can type the text instead.`;
@@ -541,7 +540,7 @@ function composeText(te: TextEdit): string {
 
 function renderChips(): void {
   const box = $("wordChips");
-  box.innerHTML = "";
+  box.replaceChildren();
   const te = textEdit;
   if (!te || te.manual || te.editing) return;
   te.lines.forEach((l, li) =>
@@ -559,7 +558,7 @@ function showAlternatives(anchor: HTMLElement, li: number, wi: number): void {
   const te = textEdit;
   if (!te) return;
   const pop = $("altPop");
-  pop.innerHTML = "";
+  pop.replaceChildren();
   te.lines[li].words[wi].forEach((cand, k) => {
     const b = document.createElement("button");
     b.textContent = cand;
@@ -610,13 +609,13 @@ function updatePreview(): void {
     void ensureFont(te.font).then(() => previewStroke === keep && board.setPreview(keep, te.remove.map((s) => s.id)));
   }
   board.setPreview(previewStroke, previewStroke ? te.remove.map((s) => s.id) : []);
-  ($("textApply") as HTMLButtonElement).disabled = !previewStroke;
+  $<HTMLButtonElement>("textApply").disabled = !previewStroke;
 }
 
 function syncTextControls(): void {
   const te = textEdit;
   if (!te) return;
-  ($("textSize") as HTMLInputElement).value = String(te.size);
+  $<HTMLInputElement>("textSize").value = String(te.size);
   for (const b of document.querySelectorAll<HTMLElement>("[data-font]")) b.classList.toggle("on", b.dataset.font === te.font);
   $("textApply").textContent = te.editing ? "Update text" : "Replace with text";
 }
@@ -626,12 +625,12 @@ function openSheet(title: string, status: string): void {
   $("textTitle").textContent = title;
   $("textStatus").textContent = status;
   $("textSheet").hidden = false;
-  $("wordChips").innerHTML = "";
+  $("wordChips").replaceChildren();
   syncTextControls();
 }
 
 function closeText(): void {
-  if (textEdit) clearTimeout(textEdit.timer);
+  if (textEdit) window.clearTimeout(textEdit.timer);
   textEdit = null;
   previewStroke = null;
   $("textSheet").hidden = true;
@@ -650,7 +649,13 @@ function applyText(): void {
   toast(te.editing ? "Text updated" : "Handwriting replaced with text — Undo brings it back");
 }
 
-$("fontChoices").innerHTML = FONT_IDS.map((id) => `<button data-font="${id}" class="font f-${id}">${FONTS[id].label}</button>`).join("");
+$("fontChoices").replaceChildren(...FONT_IDS.map((id) => {
+  const b = document.createElement("button");
+  b.dataset.font = id;
+  b.className = `font f-${id}`;
+  b.textContent = FONTS[id].label;
+  return b;
+}));
 for (const b of document.querySelectorAll<HTMLElement>("[data-font]"))
   b.addEventListener("click", () => {
     if (!textEdit) return;
@@ -660,7 +665,7 @@ for (const b of document.querySelectorAll<HTMLElement>("[data-font]"))
   });
 $("textSize").addEventListener("input", () => {
   if (!textEdit) return;
-  textEdit.size = Number(($("textSize") as HTMLInputElement).value);
+  textEdit.size = Number($<HTMLInputElement>("textSize").value);
   updatePreview();
 });
 textInput.addEventListener("input", () => {
@@ -709,9 +714,9 @@ on("sizeBtn", () => {
   renderSizePop();
   openPop("sizePop", $("sizeBtn"));
 });
-$("sizeRange").addEventListener("input", () => setWidth(Number(($("sizeRange") as HTMLInputElement).value)));
+$("sizeRange").addEventListener("input", () => setWidth(Number($<HTMLInputElement>("sizeRange").value)));
 $("customColor").addEventListener("change", () => {
-  setColor((($("customColor") as HTMLInputElement).value || "#7c3aed").toLowerCase());
+  setColor(($<HTMLInputElement>("customColor").value || "#7c3aed").toLowerCase());
   closePops();
 });
 on("textCancel", () => closeText());
@@ -734,7 +739,7 @@ on("finish", () => {
   }
   finishing = true;
   renderTools();
-  setTimeout(() => { if (finishing) { finishing = false; renderTools(); } }, 15000);
+  window.setTimeout(() => { if (finishing) { finishing = false; renderTools(); } }, 15000);
 });
 on("moreBtn", () => { closePops(); $("menu").classList.toggle("show"); });
 document.addEventListener("pointerdown", (e) => {
@@ -791,24 +796,24 @@ function showPair(message?: string): void {
   $("pair").hidden = false;
   $("pairMsg").textContent = message ?? "";
   $("pairCode").hidden = true;
-  ($("pairBtn") as HTMLButtonElement).disabled = false;
+  $<HTMLButtonElement>("pairBtn").disabled = false;
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
   $("homeTip").hidden = standalone;
 }
 function hidePair(): void {
   $("pair").hidden = true;
-  clearInterval(pairPoll);
+  window.clearInterval(pairPoll);
 }
-on("pairBtn", async () => {
-  const name = ($("deviceName") as HTMLInputElement).value.trim() || "iPad";
-  ($("pairBtn") as HTMLButtonElement).disabled = true;
+async function startPairing(): Promise<void> {
+  const name = $<HTMLInputElement>("deviceName").value.trim() || "iPad";
+  $<HTMLButtonElement>("pairBtn").disabled = true;
   $("pairMsg").textContent = "";
   let r;
   try {
     r = await requestPairing(name);
   } catch {
     $("pairMsg").textContent = "Can't reach Obsidian. Is the computer on the same Wi-Fi and is InkBridge's server running?";
-    ($("pairBtn") as HTMLButtonElement).disabled = false;
+    $<HTMLButtonElement>("pairBtn").disabled = false;
     return;
   }
   if (r.type !== "PAIR_PENDING") {
@@ -818,14 +823,14 @@ on("pairBtn", async () => {
       rate_limited: "Too many attempts — wait a minute.",
     };
     $("pairMsg").textContent = why[r.reason] ?? "Pairing was refused.";
-    ($("pairBtn") as HTMLButtonElement).disabled = false;
+    $<HTMLButtonElement>("pairBtn").disabled = false;
     return;
   }
   $("pairCode").hidden = false;
   $("pairCodeValue").textContent = r.code.replace(/(\d{3})(\d{3})/, "$1 $2");
   const { requestId, pollSecret } = r;
-  clearInterval(pairPoll);
-  pairPoll = window.setInterval(async () => {
+  window.clearInterval(pairPoll);
+  pairPoll = window.setInterval(() => void (async () => {
     let st;
     try {
       st = await pollPairing(requestId, pollSecret);
@@ -833,7 +838,7 @@ on("pairBtn", async () => {
       return;
     }
     if (st.type === "PAIR_PENDING") return;
-    clearInterval(pairPoll);
+    window.clearInterval(pairPoll);
     if (st.type === "PAIR_APPROVED") {
       store.setCreds({ deviceId: st.deviceId, token: st.token, name: st.deviceName });
       // Ask the browser to keep our storage (only honoured in a secure context, best effort).
@@ -844,14 +849,15 @@ on("pairBtn", async () => {
     } else {
       $("pairCode").hidden = true;
       $("pairMsg").textContent = st.reason === "rejected" ? "Obsidian declined the request." : "The request expired. Try again.";
-      ($("pairBtn") as HTMLButtonElement).disabled = false;
+      $<HTMLButtonElement>("pairBtn").disabled = false;
     }
-  }, 1000);
-});
+  })(), 1000);
+}
+on("pairBtn", () => void startPairing());
 
 // ---------- boot ----------
 selectTool(prefs.tool, false); // after every table above exists
-($("deviceName") as HTMLInputElement).value = /iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? "iPad" : "Tablet";
+$<HTMLInputElement>("deviceName").value = "iPad"; // a suggestion; the name can be edited before pairing
 if (session) {
   board.load(session.doc);
   board.enabled = true; // keep drawing offline; it syncs on reconnect
@@ -861,5 +867,5 @@ if (store.creds()) {
   conn.start();
 } else showPair();
 renderAll();
-setInterval(() => renderStatus(), 2000);
+window.setInterval(() => renderStatus(), 2000);
 if (window.isSecureContext && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => undefined);

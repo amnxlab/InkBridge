@@ -25,7 +25,7 @@ export class PairingModal extends Modal {
   }
 
   override onClose(): void {
-    clearInterval(this.timer);
+    window.clearInterval(this.timer);
     this.unsub?.();
     this.plugin.server?.closePairing();
     this.contentEl.empty();
@@ -119,7 +119,7 @@ export class StatusModal extends Modal {
         .setName(`${on ? "🟢" : "⚪"} ${d.name}`)
         .setDesc(on ? "Connected" : d.lastSeen ? `Last seen ${new Date(d.lastSeen).toLocaleString()}` : "Never connected")
         .addButton((b) => b.setButtonText("Disconnect").setDisabled(!on).onClick(() => p.server?.disconnectDevice(d.id, false)))
-        .addButton((b) => b.setButtonText("Revoke").setWarning().onClick(async () => { await p.revokeDevice(d.id); this.render(); }));
+        .addButton((b) => b.setButtonText("Revoke").setDestructive().onClick(async () => { await p.revokeDevice(d.id); this.render(); }));
     }
     new Setting(el).addButton((b) => b.setButtonText("Pair new device…").onClick(() => { this.close(); new PairingModal(this.app, p).open(); }));
 
@@ -131,7 +131,7 @@ export class StatusModal extends Modal {
         .setName(`${s.mode === "edit" ? "Editing" : "New drawing"} · ${s.state}`)
         .setDesc(`${s.drawingId} → ${s.note?.path ?? "(note closed)"} · ${s.doc.strokes.length} strokes`)
         .addButton((b) => b.setButtonText("Finish here").setCta().onClick(() => void p.manager.finishFromObsidian()))
-        .addButton((b) => b.setButtonText("Cancel").setWarning().onClick(() => void p.confirmCancel()));
+        .addButton((b) => b.setButtonText("Cancel").setDestructive().onClick(() => void p.confirmCancel()));
     }
     if (p.settings.unplaced.length) el.createEl("p", { text: `${p.settings.unplaced.length} unplaced drawing(s): run “InkBridge: Insert unplaced drawing here”.` });
   }
@@ -144,7 +144,7 @@ export class ConfirmModal extends Modal {
   override onOpen(): void {
     this.contentEl.createEl("p", { text: this.message });
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText(this.yes).setWarning().onClick(() => { this.close(); this.onYes(); }))
+      .addButton((b) => b.setButtonText(this.yes).setDestructive().onClick(() => { this.close(); this.onYes(); }))
       .addButton((b) => b.setButtonText("Keep").onClick(() => this.close()));
   }
   override onClose(): void {

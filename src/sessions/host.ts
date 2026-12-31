@@ -19,7 +19,7 @@ export interface DrawingHost {
   /** Remove the embed line of a drawing from a note. */
   removeEmbed(notePath: string, id: string): Promise<boolean>;
 
-  loadDraft(): Promise<unknown | null>;
+  loadDraft(): Promise<unknown>;
   saveDraft(draft: unknown): Promise<void>;
   clearDraft(): Promise<void>;
 

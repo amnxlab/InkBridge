@@ -68,7 +68,7 @@ export function groupLines(words: RawWord[]): RecognizedLine[] {
   return lines.sort((a, b) => a.top - b.top).map((l) => ({ words: l.words.sort((a, b) => a.x - b.x).map((w) => w.c.slice(0, 6)) }));
 }
 
-interface Pending { resolve(lines: RecognizedLine[]): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }
+interface Pending { resolve(lines: RecognizedLine[]): void; reject(e: Error): void; timer: number }
 
 export class WindowsInkRecognizer implements Recognizer {
   private proc: ChildProcessWithoutNullStreams | null = null;
@@ -105,7 +105,7 @@ export class WindowsInkRecognizer implements Recognizer {
       if (this.proc !== p) return;
       this.proc = null;
       for (const [, w] of this.pending) {
-        clearTimeout(w.timer);
+        window.clearTimeout(w.timer);
         w.reject(new Error(why));
       }
       this.pending.clear();
@@ -119,7 +119,7 @@ export class WindowsInkRecognizer implements Recognizer {
   private onLine(line: string): void {
     let m: { id?: number; ok?: boolean; words?: unknown; error?: string; ready?: boolean };
     try {
-      m = JSON.parse(line);
+      m = JSON.parse(line) as typeof m;
     } catch {
       return;
     }
@@ -127,7 +127,7 @@ export class WindowsInkRecognizer implements Recognizer {
     const w = this.pending.get(m.id);
     if (!w) return;
     this.pending.delete(m.id);
-    clearTimeout(w.timer);
+    window.clearTimeout(w.timer);
     if (!m.ok) return w.reject(new Error(String(m.error ?? "recognition failed").slice(0, 200)));
     // PowerShell 5.1 turns a one-element array into a plain object; accept both.
     const raw = Array.isArray(m.words) ? m.words : m.words ? [m.words] : [];
@@ -147,7 +147,7 @@ export class WindowsInkRecognizer implements Recognizer {
     const p = this.start();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         this.pending.delete(id);
         reject(new Error("recognition timed out"));
         p.kill(); // a stuck recognizer is restarted on the next request
@@ -162,13 +162,13 @@ export class WindowsInkRecognizer implements Recognizer {
     const p = this.proc;
     this.proc = null;
     for (const [, w] of this.pending) {
-      clearTimeout(w.timer);
+      window.clearTimeout(w.timer);
       w.reject(new Error("recognizer closed"));
     }
     this.pending.clear();
     if (p) {
       p.stdin.end();
-      setTimeout(() => p.kill(), 500).unref?.();
+      window.setTimeout(() => p.kill(), 500);
     }
   }
 }

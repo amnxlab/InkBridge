@@ -33,7 +33,7 @@ A browser trusts a certificate only when its name matches the address you type, 
 2. **Get a certificate for that name**, using either:
    - a publicly trusted certificate for a domain you own, e.g. a Let's Encrypt DNS-01 wildcard. No setup is needed on the iPad.
    - or a private CA such as [mkcert](https://github.com/FiloSottile/mkcert): `mkcert ink.example.lan`. Then install the mkcert root CA on the iPad: AirDrop `rootCA.pem` → *Settings → Profile Downloaded → Install*, then *Settings → General → About → Certificate Trust Settings → enable full trust*.
-3. In *Settings → InkBridge → HTTPS*: set the **certificate file** (PEM, full chain), the **private key file**, and the **certificate host name**, then click **Apply**.
+3. In *Settings → InkBridge → HTTPS*: set the **certificate file** (PEM, full chain), the **private key file**, and the **certificate host name**, then select **Restart server** (under *Apply connection changes*).
 4. On the iPad, open `https://ink.example.lan:8765`, add it to the Home Screen, and pair from that icon. The `http://` icon and its pairing are separate.
 
 With HTTPS you also get the Service Worker, so the Home Screen app opens even while the PC is off, and `navigator.storage.persist()`.

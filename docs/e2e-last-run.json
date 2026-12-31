@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-31T07:30:18.484Z",
+  "at": "2026-12-31T08:30:26.315Z",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "results": [
     {
@@ -25,7 +25,7 @@
     {
       "name": "7 pen strokes transmitted as batches",
       "ok": true,
-      "detail": "127 ms to inject ~150 pen events"
+      "detail": "121 ms to inject ~150 pen events"
     },
     {
       "name": "pen pressure reaches Obsidian",
@@ -65,7 +65,7 @@
     {
       "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
       "ok": true,
-      "detail": "10 strokes in ink_gluqdeqbqy"
+      "detail": "10 strokes in ink_b24m7fbycn"
     },
     {
       "name": "Finish saves and returns to the idle screen",
@@ -75,12 +75,12 @@
     {
       "name": "each drawing has JSON + SVG",
       "ok": true,
-      "detail": "ink_70n44h2hr4.json, ink_70n44h2hr4.svg, ink_gluqdeqbqy.json, ink_gluqdeqbqy.svg"
+      "detail": "ink_3e4n4m3v0m.json, ink_3e4n4m3v0m.svg, ink_b24m7fbycn.json, ink_b24m7fbycn.svg"
     },
     {
       "name": "both embeds are in the note, once each",
       "ok": true,
-      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_gluqdeqbqy.svg]]⏎⏎![[InkBridge/ink_70n44h2hr4.svg]]⏎⏎"
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_b24m7fbycn.svg]]⏎⏎![[InkBridge/ink_3e4n4m3v0m.svg]]⏎⏎"
     },
     {
       "name": "SVG has paths and no placeholder",
