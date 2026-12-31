@@ -6,7 +6,7 @@ import { emptyDrawing } from "../shared/drawing";
 import { PROTOCOL_VERSION, type NoteInfo } from "../shared/protocol";
 import { DeviceStore } from "./connection/device-store";
 import { lanAddresses } from "./connection/net";
-import { InkServer, requestRelease, type Asset } from "./connection/server";
+import { InkServer, requestRelease, type Asset, type ClientConn } from "./connection/server";
 // Written by scripts/build.mjs before bundling (not committed): the iPad page and fonts, base64-encoded.
 import * as generated from "./generated/assets";
 import { LivePreview } from "./rendering/live-preview";
@@ -63,7 +63,22 @@ export default class InkBridgePlugin extends Plugin {
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addClass("inkbridge-statusbar", "mod-clickable");
     this.statusEl.onclick = () => new StatusModal(this.app, this).open();
-    this.addRibbonIcon("pen-tool", "InkBridge status", () => new StatusModal(this.app, this).open());
+    // Ribbon: start a drawing in the open note (or show the status when no note is open).
+    this.addRibbonIcon("pen-tool", "Start writing on the iPad", () => {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView) ?? this.noteView();
+      if (view) void this.startWriting(view.editor, view);
+      else new StatusModal(this.app, this).open();
+    });
+    // Right-click in a note: start a drawing at that spot, or edit the drawing on that line.
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor, info) => {
+        if (!(info instanceof MarkdownView)) return;
+        const view = info;
+        menu.addItem((item) => item.setTitle("Start writing on the iPad").setIcon("pen-tool").setSection("insert").onClick(() => void this.startWriting(editor, view)));
+        if (drawingIdsNearLine(editor.getValue().split("\n"), editor.getCursor().line).length)
+          menu.addItem((item) => item.setTitle("Edit drawing on the iPad").setIcon("pencil").setSection("insert").onClick(() => void this.editDrawing(editor, view)));
+      }),
+    );
 
     // Follow mode: tell the iPad which note the next drawing would go to.
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.pushActiveNote()));
@@ -165,7 +180,8 @@ export default class InkBridgePlugin extends Plugin {
           features: { recognize: this.settings.recognition && WindowsInkRecognizer.supported() },
         }),
         onAuthenticated: (c) => { this.manager.clientConnected(c); this.changed(); },
-        onMessage: (c, m) => (m.type === "RECOGNIZE" ? this.recognize(c, m) : this.manager.handleMessage(c, m)),
+        onMessage: (c, m) =>
+          m.type === "RECOGNIZE" ? this.recognize(c, m) : m.type === "DRAWING_REQUEST" ? this.startFromDevice(c) : this.manager.handleMessage(c, m),
         onClosed: (c) => { this.manager.clientClosed(c); this.changed(); },
         onPairingChanged: () => this.changed(),
         canRelease: () => this.manager.disposable,
@@ -341,6 +357,29 @@ export default class InkBridgePlugin extends Plugin {
 
   private noteOf(view: MarkdownView): NoteInfo | null {
     return view.file ? { name: view.file.name, path: view.file.path } : null;
+  }
+
+  /** The note the iPad shows: the active Markdown view, else the last one that was active. */
+  private noteView(): MarkdownView | null {
+    const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (active?.file) return active;
+    let found: MarkdownView | null = null;
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const v = leaf.view;
+      if (v instanceof MarkdownView && v.file && (found === null || v.file.path === this.lastNote)) found = v;
+    }
+    return found;
+  }
+
+  /** "New drawing" tapped on the iPad: start one at the cursor of the note it shows. */
+  private async startFromDevice(c: ClientConn): Promise<void> {
+    const fail = (message: string) => c.send({ v: PROTOCOL_VERSION, type: "SESSION_ERROR", code: "start_failed", message });
+    await this.manager.settled(); // strokes sent just before the request count as ink
+    const view = this.noteView();
+    if (!view) return fail("Open a note in Obsidian first, then tap New drawing again.");
+    const cur = this.manager.info;
+    if (cur && !this.manager.disposable) return fail(`A drawing is already open in ${cur.note?.name ?? "another note"}. Finish it first.`);
+    await this.startWriting(view.editor, view);
   }
 
   async startWriting(editor: Editor, view: MarkdownView): Promise<void> {

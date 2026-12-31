@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 — 2026-12-31
+
+New tools on the iPad, and more ways to start a drawing.
+
+- **Type text** (<kbd>T</kbd>): tap anywhere and type with the iPad keyboard, right on the page. A bar above it picks one of the four handwriting fonts, the size, and **Sticky note**. Tap a text to change it; empty it to remove it. A finger tap works too, even while fingers pan and zoom. Handwriting to text moves to <kbd>R</kbd>.
+- **Sticky notes**: text on a yellow card, in the saved SVG as well.
+- **Select** (<kbd>V</kbd>): circle things or tap one to pick it. Drag to move, drag the corner dot to resize (ink gets thicker, text bigger). The bar that appears can recolour, duplicate (<kbd>Cmd</kbd>+<kbd>D</kbd>), delete (<kbd>Delete</kbd>), edit a text, or turn it into a sticky note. <kbd>Cmd</kbd>+<kbd>A</kbd> picks everything. Each action is one undo step.
+- **New drawing here** on the iPad's waiting screen starts a drawing at the cursor of the note Obsidian shows, without touching the computer. It is refused while another drawing has ink.
+- **⋯ → Finish and start the next drawing** saves and opens the next one just below.
+- In Obsidian: **Start writing on the iPad** and **Edit drawing on the iPad** in the note's right-click menu, and a ribbon button.
+- The toolbar still fits every iPad size with the two new tools.
+- README: pressure note corrected. The stylus used so far has no pressure sensor; Apple Pencil pressure is untested.
+
 ## 0.2.4 — 2026-12-31
 
 - README: the "How it works" diagram is one image on its own dark background, so it also shows on the Obsidian community directory listing (which does not support light/dark `<picture>` variants). No plugin changes.

@@ -40,6 +40,8 @@ export interface Stroke {
   font?: FontId;
   /** kind "text": font size in world units. */
   size?: number;
+  /** kind "text": draw it as a sticky note (pale card behind dark text). */
+  note?: boolean;
 }
 
 export interface InkDrawing {
@@ -176,8 +178,30 @@ export function validateStroke(v: unknown): Stroke {
     out.text = text;
     out.font = isFontId(v.font) ? v.font : DEFAULT_FONT;
     out.size = finite(v.size, "size", LIMITS.minFontSize, LIMITS.maxFontSize);
+    if (v.note === true) out.note = true;
   }
   return out;
+}
+
+/**
+ * Move and/or scale strokes: every point maps to (ax + (x - ax) * k + dx, ay + (y - ay) * k + dy).
+ * Ids, times and colours are kept; widths and text sizes scale with k (within LIMITS).
+ */
+export function transformStrokes(strokes: Stroke[], ax: number, ay: number, k: number, dx: number, dy: number): Stroke[] {
+  const q = (n: number) => Math.round(n * 100) / 100;
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  const lim = (n: number) => clamp(n, -LIMITS.maxCoord, LIMITS.maxCoord);
+  return strokes.map((s) => {
+    const pts = s.pts.slice();
+    for (let i = 0; i < pts.length; i += 3) {
+      pts[i] = q(lim(ax + (pts[i] - ax) * k + dx));
+      pts[i + 1] = q(lim(ay + (pts[i + 1] - ay) * k + dy));
+    }
+    const out: Stroke = { ...s, pts };
+    if (s.kind === "text") out.size = q(clamp((s.size ?? 24) * k, LIMITS.minFontSize, LIMITS.maxFontSize));
+    else out.width = q(clamp(s.width * k, LIMITS.minWidth, LIMITS.maxWidth));
+    return out;
+  });
 }
 
 export function validateOps(v: unknown): StrokeOp[] {

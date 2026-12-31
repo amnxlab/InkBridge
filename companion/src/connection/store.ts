@@ -18,7 +18,7 @@ export interface LocalSession {
   outbox: { seq: number; ops: StrokeOp[] }[];
 }
 
-export type Tool = "pen" | "hl" | "eraser" | "shape" | "text";
+export type Tool = "pen" | "hl" | "eraser" | "shape" | "text" | "select" | "type";
 export type ShapeKind = "line" | "arrow" | "rect" | "ellipse";
 /** Tools that put ink down; each remembers its own colour and thickness. */
 export type InkTool = "pen" | "hl" | "shape";
@@ -36,6 +36,9 @@ export interface Prefs {
   recent?: string[];
   shape?: ShapeKind;
   font?: FontId;
+  /** Type tool: last text size and whether new text goes on a sticky note. */
+  typeSize?: number;
+  typeNote?: boolean;
 }
 
 const K_DEV = "inkbridge.device";

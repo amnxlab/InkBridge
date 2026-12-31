@@ -388,6 +388,32 @@ try {
     await sleep(300);
   }
 
+  // ---- 0.3: ribbon, right-click menu, and a new drawing started from the iPad ----
+  {
+    check("ribbon button: Start writing on the iPad", await page.js(`!!document.querySelector('.side-dock-ribbon-action[aria-label="Start writing on the iPad"]')`));
+    await page.js(`(() => { const e = app.workspace.activeEditor.editor; e.focus(); e.setCursor({ line: 0, ch: 0 }); })()`);
+    await page.js(`(() => { const c = app.workspace.activeEditor.editor.cm.contentDOM; const r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10, button: 2 })); })()`);
+    const menuText = await waitFor(() => page.js(`document.querySelector('.menu')?.textContent ?? false`), 3000, "editor menu").catch(() => "");
+    check("right-click in a note offers Start writing on the iPad", String(menuText).includes("Start writing on the iPad"), String(menuText).slice(0, 120));
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(200);
+    const notePath = await page.js(`app.workspace.activeEditor.file.path`);
+    ipad.send({ type: "DRAWING_REQUEST" });
+    const s5 = await ipad.next("DRAWING_START");
+    await sleep(1500);
+    const t5 = await page.js(`app.workspace.activeEditor.editor.getValue()`);
+    check("New drawing on the iPad: Obsidian starts one at the cursor of the open note", s5.session.note?.path === notePath && t5.includes(`${s5.session.drawingId}.svg`), s5.session.drawingId);
+    ipad.send({ type: "DRAWING_STARTED", sessionId: s5.session.sessionId });
+    ipad.send({ type: "STROKE_BATCH", sessionId: s5.session.sessionId, seq: 1, ops: [{ op: "add", strokes: [stroke(seg(0, 0, 40, 40))] }] });
+    await ipad.next("DRAWING_ACK");
+    ipad.send({ type: "DRAWING_REQUEST" });
+    const refused = await ipad.next("SESSION_ERROR");
+    check("a second request while ink is open is refused, nothing lost", refused.code === "start_failed" && (await ib("ib.manager.info.drawingId")) === s5.session.drawingId, refused.message);
+    ipad.send({ type: "DRAWING_FINISH", sessionId: s5.session.sessionId, seq: 1, doc: { ...s5.session.doc, strokes: [stroke(seg(0, 0, 40, 40))] } });
+    await ipad.next("DRAWING_SAVED");
+  }
+
   // ---- optional: README screenshots with real Apple Pencil strokes (--showcase) ----
   if (process.argv.includes("--showcase")) {
     const demo = JSON.parse(await fs.readFile(path.join(ROOT, "tests", "fixtures", "demo-drawing.json"), "utf8"));

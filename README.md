@@ -29,7 +29,10 @@ InkBridge turns your iPad into a wireless writing pad for the note you are editi
 
 - **Live.** Each stroke shows up in the note a moment after you lift the pen.
 - **At the cursor.** The drawing is inserted where you were typing, and the cursor moves below it so you can keep typing.
+- **Start from either side.** Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>, right-click in the note, use the ribbon, or tap **New drawing here** on the iPad. **Finish and start the next drawing** keeps you writing.
 - **Tools.** Pen, highlighter, shapes (line, arrow, box, ellipse) and eraser, with 16 colours plus a custom colour and any thickness. Undo and redo.
+- **Type text.** Tap anywhere and type with the iPad keyboard, in one of four handwriting fonts. Put it on a **sticky note** with one tap.
+- **Select.** Circle or tap anything to move it, resize it, recolour it, duplicate it or delete it.
 - **Handwriting to neat text** (Windows). Circle words you wrote and they become tidy, still hand-written-looking text. More on this [below](#handwriting-to-text).
 - **Editable later.** Put the cursor on a drawing and run *Edit drawing*: your strokes come back on the iPad.
 - **Light and dark.** *Auto* ink is dark on light themes and light on dark themes.
@@ -102,13 +105,13 @@ npm run build                      # dist\main.js, manifest.json, styles.css
 <p align="center"><img src="docs/images/ipad-ready.png" alt="The InkBridge page on a real iPad: connected, and showing which note the next drawing goes to." width="72%"></p>
 
 1. Open Obsidian, then open InkBridge on the iPad. It connects by itself and shows which note you are in.
-2. Put the cursor where the drawing belongs and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>.
+2. Put the cursor where the drawing belongs and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>. You can also right-click and choose **Start writing on the iPad**, click the pen in the ribbon, or tap **New drawing here** on the iPad.
 3. Write. Your strokes appear in the note as you go.
-4. Tap **Finish** on the iPad and keep typing.
+4. Tap **Finish** on the iPad and keep typing. For several drawings in a row, use **⋯ → Finish and start the next drawing**: the next one goes just below.
 
 <p align="center"><img src="docs/images/live-preview.png" alt="Obsidian while a drawing is in progress: the strokes drawn so far are already in the note, inside a dashed outline." width="92%"></p>
 
-To change a drawing later, put the cursor on it and run **InkBridge: Edit drawing**.
+To change a drawing later, right-click it and choose **Edit drawing on the iPad**, or put the cursor on it and run **InkBridge: Edit drawing**.
 
 ## iPad tools
 
@@ -116,11 +119,13 @@ To change a drawing later, put the cursor on it and run **InkBridge: Edit drawin
 
 | Tool | Key | |
 |---|:---:|---|
+| Select | <kbd>V</kbd> | Circle things, or tap one, to pick them. Drag to move; drag the corner dot to resize. The bar that appears can recolour, duplicate (<kbd>Cmd</kbd>+<kbd>D</kbd>) or delete (<kbd>Delete</kbd>). <kbd>Cmd</kbd>+<kbd>A</kbd> picks everything. |
 | Pen | <kbd>P</kbd> | Ink that follows pen pressure, when the pen reports it. |
 | Highlighter | <kbd>H</kbd> | Wide, see-through ink that sits under your writing. |
 | Shapes | <kbd>S</kbd> | Line, arrow, box and ellipse: drag from one corner to the other. Tap the tool again to switch shape. |
 | Eraser | <kbd>E</kbd> | Removes whole strokes, shapes or text. |
-| Aa | <kbd>T</kbd> | Handwriting to text (see below). |
+| Type | <kbd>T</kbd> | Tap where the text goes and type. Pick a font and size, or **Sticky note**, in the bar above. Tap a text to change it; empty it to remove it. Works with a finger tap too. |
+| Aa | <kbd>R</kbd> | Handwriting to text (see below). |
 
 - **Colours:** *Auto* plus 16 colours and a custom colour. Your four most recent colours stay in the toolbar.
 - **Thickness:** a slider from 0.5 to 24 with presets. Each tool remembers its own colour and thickness.
@@ -196,11 +201,12 @@ All commands start with "InkBridge:" in the Command palette. The status bar show
 
 ## Status
 
-InkBridge is new (version 0.2). Automated tests cover the plugin inside real Obsidian, the iPad page in a browser with simulated pen input, and the real Windows recognizer. On a real iPad, pairing, drawing with a Pencil, live sync and Finish have worked.
+InkBridge is new (version 0.3). Automated tests cover the plugin inside real Obsidian, the iPad page in a browser with simulated pen input, and the real Windows recognizer. On a real iPad, pairing, drawing with a Pencil, live sync and Finish have worked.
 
 Still open:
 - The full [manual iPad checklist](docs/MANUAL_IPAD_TESTS.md) (palm rejection, latency, long-term Home Screen use).
-- Pressure on real hardware: on the first iPad tested, the Pencil reported constant pressure.
+- Pressure on real hardware: the pen used so far (a third-party Pencil-compatible stylus) has no pressure sensor, so ink had an even width, as expected. Pressure with an Apple Pencil is untested.
+- The 0.3 tools (Select, Type, sticky notes, New drawing from the iPad) are tested in a browser, not yet on an iPad.
 - macOS and Linux are untested, and handwriting to text needs Windows.
 
 Details: [Implementation status](docs/IMPLEMENTATION_STATUS.md).

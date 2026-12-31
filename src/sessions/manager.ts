@@ -163,7 +163,7 @@ export class SessionManager {
   }
 
   private async dispatch(c: ClientConn, msg: ClientMessage): Promise<void> {
-    if (msg.type === "AUTH" || msg.type === "HEARTBEAT" || msg.type === "RECOGNIZE") return; // RECOGNIZE is answered by the recognition handler
+    if (msg.type === "AUTH" || msg.type === "HEARTBEAT" || msg.type === "RECOGNIZE" || msg.type === "DRAWING_REQUEST") return; // answered by the plugin (recognition, new drawing)
     const s = this.session;
 
     if (msg.type === "DRAWING_RESUME" && (!s || s.sessionId !== msg.sessionId)) {
@@ -310,6 +310,11 @@ export class SessionManager {
   }
 
   /** Called on plugin unload: persist the draft so nothing is lost. */
+  /** Resolves once every message received so far has been applied. */
+  settled(): Promise<void> {
+    return this.run(async () => undefined);
+  }
+
   flush(): Promise<void> {
     return this.run(async () => {
       if (this.session) {

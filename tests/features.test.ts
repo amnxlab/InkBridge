@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import * as path from "path";
-import { emptyDrawing, validateStroke, ValidationError, type Stroke } from "../shared/drawing";
+import { emptyDrawing, LIMITS, transformStrokes, validateStroke, ValidationError, type Stroke } from "../shared/drawing";
 import { renderSvg, strokesBounds } from "../shared/render";
 import { layoutText } from "../shared/text";
 import { FONTS, FontBook, toArrayBuffer } from "../shared/fonts";
@@ -92,6 +92,44 @@ describe("SVG output", () => {
   });
 });
 
+describe("sticky notes", () => {
+  it("keeps note: true on text, drops any other value", () => {
+    expect(validateStroke(text({ note: true })).note).toBe(true);
+    expect("note" in validateStroke(text({ note: "yes" as never }))).toBe(false);
+    expect("note" in validateStroke(text())).toBe(false);
+  });
+  it("draws the note card behind the text and counts it in the bounds", () => {
+    const d = { ...emptyDrawing("ink_feature02", 1000, 700, "blank", false), strokes: [text({ note: true })] };
+    const svg = renderSvg(d, { exportWidth: 680, text: fonts.renderer });
+    expect(svg).toMatch(/<rect [^>]*fill="#fff1a8"/);
+    expect(svg.indexOf("<rect")).toBeLessThan(svg.indexOf('<path'));
+    const plain = strokesBounds([text()], fonts.renderer)!;
+    const card = strokesBounds([text({ note: true })], fonts.renderer)!;
+    expect(card.w).toBeGreaterThan(plain.w);
+    expect(card.x).toBeLessThan(plain.x);
+  });
+});
+
+describe("moving and resizing (select tool)", () => {
+  const ink: Stroke = { id: "ink0001", t: 1, color: "auto", width: 2, pen: true, pts: [10, 10, 0.5, 30, 20, 0.7] };
+  it("moves points and keeps ids, pressure and the original untouched", () => {
+    const [m] = transformStrokes([ink], 0, 0, 1, 5, -5);
+    expect(m.pts).toEqual([15, 5, 0.5, 35, 15, 0.7]);
+    expect(m.id).toBe(ink.id);
+    expect(ink.pts[0]).toBe(10);
+  });
+  it("scales about the anchor; ink width and text size scale too, within limits", () => {
+    const [m] = transformStrokes([ink], 10, 10, 2, 0, 0);
+    expect(m.pts).toEqual([10, 10, 0.5, 50, 30, 0.7]);
+    expect(m.width).toBe(4);
+    const [t] = transformStrokes([text()], 10, 50, 3, 0, 0);
+    expect(t.size).toBe(96);
+    expect(transformStrokes([text()], 0, 0, 1000, 0, 0)[0].size).toBe(LIMITS.maxFontSize);
+    expect(transformStrokes([ink], 0, 0, 0.001, 0, 0)[0].width).toBe(LIMITS.minWidth);
+    expect(Math.abs(transformStrokes([ink], 0, 0, 1, 1e9, 0)[0].pts[0])).toBeLessThanOrEqual(LIMITS.maxCoord);
+  });
+});
+
 describe("RECOGNIZE message", () => {
   const msg = (strokes: unknown, requestId: unknown = 1) => JSON.stringify({ v: V, type: "RECOGNIZE", requestId, strokes });
   it("parses valid strokes", () => {
@@ -108,6 +146,12 @@ describe("RECOGNIZE message", () => {
     const big = Array.from({ length: 13 }, () => Array.from({ length: 10_000 }, (_, i) => i % 100));
     expect(RECOGNIZE_LIMITS.maxTotalPoints).toBeLessThan(13 * 5_000);
     expect(() => parseClientMessage(msg(big))).toThrow();
+  });
+});
+
+describe("DRAWING_REQUEST message", () => {
+  it("parses with no fields", () => {
+    expect(parseClientMessage(JSON.stringify({ v: V, type: "DRAWING_REQUEST" }))).toEqual({ v: V, type: "DRAWING_REQUEST" });
   });
 });
 

@@ -45,7 +45,10 @@ async function cdpConnect() {
 function cdp(method, params = {}) {
   const id = ++msgId;
   ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((res, rej) => pending.set(id, (m) => (m.error ? rej(new Error(method + ": " + m.error.message)) : res(m.result))));
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => { pending.delete(id); rej(new Error(method + ": no answer in 15 s")); }, 15000);
+    pending.set(id, (m) => { clearTimeout(timer); if (m.error) rej(new Error(method + ": " + m.error.message)); else res(m.result); });
+  });
 }
 async function js(expr) {
   const r = await cdp("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
@@ -324,6 +327,110 @@ try {
   const tsvg = await fs.readFile(path.join(vault, "InkBridge", toolsId + ".svg"), "utf8");
   const tjson = JSON.parse(await fs.readFile(path.join(vault, "InkBridge", toolsId + ".json"), "utf8"));
   check("saved SVG: highlighter translucent, arrow as outline, text as glyph outlines (no font needed)", /fill-opacity="0\.35"/.test(tsvg) && /fill="none" stroke-width/.test(tsvg) && !tsvg.includes("<text") && tjson.strokes.some((x) => x.kind === "text" && x.font === "caveat"), `${(tsvg.match(/<path/g) || []).length} paths`);
+
+  // 10. Start from the iPad, type text, sticky notes, select / move / resize / duplicate / recolour / delete
+  const sess = () => js("JSON.parse(localStorage.getItem('inkbridge.session') || 'null')");
+  await waitFor(() => js("!document.getElementById('newHere').disabled"), 5000, "New drawing button");
+  await js("document.getElementById('newHere').click()");
+  await waitFor(async () => (await state()).idle === true, 10000, "drawing from the iPad");
+  const fromIpad = await sess();
+  check("New drawing here (on the iPad) starts a drawing in the note Obsidian shows", fromIpad?.mode === "new" && !!fromIpad.note?.path.endsWith("sample_note.md") && serverLog.includes("DRAWING_REQUEST"), JSON.stringify({ id: fromIpad?.drawingId, mode: fromIpad?.mode, note: fromIpad?.note }));
+  const T = () => js("(() => { const i = document.getElementById('typeInput'); return { open: !i.hidden, focused: document.activeElement === i, value: i.value, bar: !document.getElementById('typeBar').hidden }; })()");
+  const texts = async () => (await sess()).doc.strokes.filter((x) => x.kind === "text");
+  await js("document.querySelector('[data-tool=type]').click()");
+  await pen([[300, 300], [300.3, 300.3]]);
+  let ty = await T();
+  check("Type tool: a tap opens a text box with the keyboard focus", ty.open && ty.focused && ty.bar, JSON.stringify(ty));
+  await cdp("Input.insertText", { text: "Clock domain" });
+  await js("document.getElementById('typeDone').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  let tx = await texts();
+  check("typed text lands on the page as one text item", tx.length === 1 && tx[0].text === "Clock domain" && !tx[0].note && !(await T()).open, JSON.stringify(tx.map((x) => x.text)));
+  await pen([[300, 470], [300.3, 470.3]]);
+  await cdp("Input.insertText", { text: "Check setup time" });
+  await js("document.getElementById('typeNote').click()");
+  await js("document.querySelector('#typeFonts [data-tfont=caveat]').click()");
+  await js("document.getElementById('typeBigger').click()");
+  await sleep(300);
+  await shot("09-type-sticky.png");
+  await js("document.getElementById('typeDone').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  tx = await texts();
+  const sticky = tx.find((x) => x.note);
+  check("sticky note: font and size from the typing bar", !!sticky && sticky.text === "Check setup time" && sticky.font === "caveat" && sticky.size === 28, sticky ? `${sticky.font} ${sticky.size}` : "none");
+  const plain = tx.find((x) => !x.note);
+  await pen([[plain.pts[0] + plain.size * 0.5, 52 + plain.pts[1] - plain.size * 0.3], [plain.pts[0] + plain.size * 0.5 + 0.3, 52 + plain.pts[1] - plain.size * 0.3]]);
+  ty = await T();
+  check("tapping a text with the Type tool opens it for editing", ty.open && ty.value === "Clock domain", JSON.stringify(ty));
+  await js("(() => { const i = document.getElementById('typeInput'); i.value = 'Clock domain A'; i.dispatchEvent(new Event('input')); })()");
+  await js("document.getElementById('typeDone').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  tx = await texts();
+  check("editing replaces the text, no duplicate", tx.length === 2 && tx.some((x) => x.text === "Clock domain A") && !tx.some((x) => x.text === "Clock domain"), JSON.stringify(tx.map((x) => x.text)));
+  // A finger tap also places text, even while fingers pan and zoom.
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  // headless Edge answers touch input only once it draws a frame; a screenshot forces one
+  const touch = async (type, touchPoints) => { const p = cdp("Input.dispatchTouchEvent", { type, touchPoints }); await cdp("Page.captureScreenshot", { format: "png" }); await p; };
+  await touch("touchStart", [{ x: 760, y: 640 }]);
+  await touch("touchEnd", []);
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  ty = await T();
+  await js("document.getElementById('typeInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await sleep(100);
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+  check("a finger tap opens the text box too; Escape closes it without adding anything", ty.open && !(await T()).open && (await texts()).length === 2, JSON.stringify(ty));
+  // Select tool
+  await js("document.querySelector('[data-tool=pen]').click()");
+  await pen(line(200, 640, 400, 640, 20));
+  await sleep(550);
+  const count0 = (await sess()).doc.strokes.length;
+  await js("document.querySelector('[data-tool=select]').click()");
+  await pen(rect(180, 610, 240, 60));
+  const sel = () => js("({ open: !document.getElementById('selBar').hidden, count: document.getElementById('selCount').textContent })");
+  check("Select: circling a stroke picks it and shows the actions", (await sel()).open && (await sel()).count === "1 item", JSON.stringify(await sel()));
+  const lineStroke = () => sess().then((s) => s.doc.strokes.find((x) => !x.kind && x.pts.length > 30 && Math.abs(x.pts[1] - (x.pts[x.pts.length - 2])) < 1));
+  let ls = await lineStroke();
+  if (!ls) throw new Error("pen line missing: " + JSON.stringify((await sess()).doc.strokes.map((x) => [x.kind ?? "ink", x.pts.length, x.pts.slice(0, 2)])) + " zoom " + (await js("document.getElementById('zoomLabel').textContent")));
+  const xs = (s) => s.pts.filter((_, i) => i % 3 === 0);
+  const x0 = Math.min(...xs(ls));
+  await pen(line(300, 640, 360, 690, 10)); // drag from inside the box
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  ls = await lineStroke();
+  check("drag moves the picked stroke", Math.abs(Math.min(...xs(ls)) - x0 - 60) < 2 && Math.abs(ls.pts[1] - (640 - 52 + 50)) < 2, `x ${x0} -> ${Math.min(...xs(ls))}`);
+  // resize from the corner dot (box padding: width*1.5 around the stroke, plus 8 px)
+  const bx0 = Math.min(...xs(ls)) - ls.width * 1.5, bx1 = Math.max(...xs(ls)) + ls.width * 1.5, by0 = ls.pts[1] - ls.width * 1.5, by1 = ls.pts[1] + ls.width * 1.5;
+  const hdx = bx1 + 8, hdy = by1 + 8;
+  await pen(line(hdx, 52 + hdy, bx0 + (hdx - bx0) * 1.5, 52 + by0 + (hdy - by0) * 1.5, 10));
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  ls = await lineStroke();
+  const span = Math.max(...xs(ls)) - Math.min(...xs(ls));
+  check("the corner dot resizes it (1.5x, thicker too)", Math.abs(span - 300) < 6 && ls.width > 3.5, `span ${span.toFixed(1)}, width ${ls.width}`);
+  await js("document.getElementById('selDup').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  check("Duplicate adds a copy and picks it", (await sess()).doc.strokes.length === count0 + 1 && (await sel()).count === "1 item");
+  await js("document.getElementById('selColor').click()");
+  await js("document.querySelector('[data-pcolor=\"#dc2626\"]').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const reds = (await sess()).doc.strokes.filter((x) => x.color === "#dc2626" && !x.kind);
+  check("Colour recolours only the picked stroke and keeps the Select tool", reds.length === 1 && (await js("document.querySelector('[data-tool=select]').classList.contains('on')")), `${reds.length} red`);
+  await js("document.getElementById('selDel').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  check("Delete removes it, Undo brings it back", (await sess()).doc.strokes.length === count0 && !(await sel()).open);
+  await js("document.getElementById('undo').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const all = (await sess()).doc.strokes.length;
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }))");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  check("Ctrl/Cmd+A picks everything", all === count0 + 1 && (await sel()).count === `${all} items`, (await sel()).count);
+  await shot("10-select.png");
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  // Finish and start the next one
+  const prevId = (await sess()).drawingId;
+  await js("document.getElementById('finishNext').click()");
+  await waitFor(async () => { const s = await sess(); return !!s && s.drawingId !== prevId; }, 10000, "next drawing");
+  const svgTyped = await fs.readFile(path.join(vault, "InkBridge", prevId + ".svg"), "utf8");
+  check("Finish and start the next: saves, then a new drawing is ready", (await state()).idle === true && (await files()).includes(prevId + ".svg"), prevId);
+  check("saved SVG draws the sticky note card behind its text", svgTyped.includes('fill="#fff1a8"') && !svgTyped.includes("<text"));
 } catch (e) {
   check("e2e run", false, e.message);
   console.log("---- server log ----\n" + serverLog.slice(-3000));

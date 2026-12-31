@@ -233,3 +233,31 @@ kbd { font: 600 12px ui-monospace, monospace; border: 1px solid rgba(127,127,127
 .sheet:not([hidden]) ~ .toast { bottom: calc(300px + env(safe-area-inset-bottom)); }
 /* the thickness button shows a dot of the current width; frame it so it doesn't read as a colour */
 .sizebtn { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+
+/* ---------- type text (written straight onto the page) ---------- */
+.typebox {
+  position: absolute; z-index: 6; margin: 0; padding: 0 2px; border: 0; outline: 1.5px dashed var(--accent); outline-offset: 4px;
+  background: transparent; resize: none; overflow: hidden; white-space: pre; line-height: 1.3; min-width: 40px;
+  -webkit-user-select: text; user-select: text; caret-color: var(--accent);
+}
+.typebox[hidden] { display: none; }
+.typebox.note { background: #fff1a8; box-shadow: 0 0 0 1px #e3cf6a; border-radius: 6px; }
+/* floating bars for the type and select tools, just under the toolbar (clear of the iPad keyboard) */
+.floatbar {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--bar-h) + env(safe-area-inset-top) + 10px); z-index: 21;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px);
+  background: var(--card); color: var(--card-fg); border-radius: 14px; padding: 6px 8px; box-shadow: 0 10px 34px rgba(0,0,0,.3);
+}
+.floatbar[hidden] { display: none; }
+.floatbar .fonts { display: flex; gap: 4px; flex-wrap: wrap; }
+.floatbar .fonts .font { padding: 4px 8px; font-size: 14px; }
+.floatbar .font.f-caveat { font-size: 17px; }
+.floatbar .plain { height: 36px; }
+.floatbar .danger { color: var(--bad); }
+.floatbar .primary { height: 36px; padding: 0 14px; }
+.floatbar #typeSize, .floatbar #selCount { font-size: 13px; padding: 0 4px; }
+.toggle { border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; border-radius: 10px; height: 36px; padding: 0 12px; }
+.toggle.on { border-color: #e3cf6a; background: #fff1a8; color: #1f2328; }
+.toggle[hidden], .floatbar button[hidden] { display: none; }
+button.big { width: 100%; height: 48px; font-size: 17px; margin: 4px 0 2px; }
+button.big:disabled { opacity: .45; }

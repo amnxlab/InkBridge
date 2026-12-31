@@ -11,6 +11,16 @@ export const AUTO_INK_DARK = "#e6e6e6"; // auto ink on dark backgrounds
 export const HL_OPACITY = 0.35;
 /** Outline width of shapes relative to the stroke's base width. */
 export const SHAPE_WIDTH = 1.5;
+/** Sticky notes: a pale card with dark text, the same in light and dark themes. */
+export const NOTE_FILL = "#fff1a8";
+export const NOTE_EDGE = "#e3cf6a";
+export const NOTE_INK = "#1f2328";
+
+/** The card behind a sticky note, around its text box. */
+export function noteRect(b: Box, size: number): Box {
+  const pad = Math.max(6, size * 0.45);
+  return { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad };
+}
 
 const r = (n: number) => Math.round(n * 100) / 100;
 
@@ -71,7 +81,8 @@ export function strokesBounds(strokes: Stroke[], text?: TextRenderer): Box | nul
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const s of strokes) {
     if (s.kind === "text") {
-      const b = text?.(s) ?? estimateTextBox(s);
+      const t = text?.(s) ?? estimateTextBox(s);
+      const b = s.note ? noteRect(t, s.size ?? 24) : t;
       minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
       maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
       continue;
@@ -140,9 +151,14 @@ export function renderSvg(doc: InkDrawing, opts: SvgOptions): string {
       out.push(`<path ${stroke} fill="none" stroke-width="${r(s.width * SHAPE_WIDTH)}" stroke-linecap="round" stroke-linejoin="round" d="${shapePath(s)}"/>`);
     } else if (s.kind === "text") {
       const t = text(s);
+      const ink = s.note && s.color === "auto" ? `fill="${NOTE_INK}"` : fill(s);
+      if (s.note) {
+        const n = noteRect(t ?? estimateTextBox(s), s.size ?? 24);
+        out.push(`<rect x="${r(n.x)}" y="${r(n.y)}" width="${r(n.w)}" height="${r(n.h)}" rx="${r(Math.min(10, n.h * 0.12))}" fill="${NOTE_FILL}" stroke="${NOTE_EDGE}" stroke-width="1"/>`);
+      }
       if (t) {
-        if (t.d) out.push(`<path ${fill(s)} d="${t.d}"/>`);
-      } else out.push(textElement(s, fill(s)));
+        if (t.d) out.push(`<path ${ink} d="${t.d}"/>`);
+      } else out.push(textElement(s, ink));
     } else {
       const d = strokePath(s);
       if (!d) continue;

@@ -84,6 +84,8 @@ export type ClientMessage =
   | { v: number; type: "DRAWING_FINISH"; sessionId: string; seq: number; doc: InkDrawing }
   | { v: number; type: "DRAWING_RESUME"; sessionId: string; seq: number; doc: InkDrawing }
   | { v: number; type: "DRAWING_CANCEL"; sessionId: string }
+  /** The iPad asks Obsidian to start a new drawing at the cursor of the note it shows. */
+  | { v: number; type: "DRAWING_REQUEST" }
   /** Recognise handwriting. strokes: one flat [x, y, x, y, ...] list per stroke. */
   | { v: number; type: "RECOGNIZE"; requestId: number; strokes: number[][] };
 
@@ -166,6 +168,8 @@ export function parseClientMessage(raw: string): ClientMessage {
     case "DRAWING_FINISH":
     case "DRAWING_RESUME":
       return { v, type: m.type, sessionId: sessionId(m.sessionId), seq: seq(m.seq), doc: doc(m.doc) };
+    case "DRAWING_REQUEST":
+      return { v, type: "DRAWING_REQUEST" };
     case "RECOGNIZE":
       if (typeof m.requestId !== "number" || !Number.isInteger(m.requestId) || m.requestId < 0 || m.requestId > 1e12) throw new ValidationError("bad requestId");
       return { v, type: "RECOGNIZE", requestId: m.requestId, strokes: recognizeStrokes(m.strokes) };

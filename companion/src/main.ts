@@ -1,4 +1,4 @@
-import { applyOps, DEFAULT_FONT, FONT_IDS, isFontId, type FontId, type InkDrawing, type Stroke, type StrokeOp } from "../../shared/drawing";
+import { applyOps, cleanText, DEFAULT_FONT, FONT_IDS, isFontId, type FontId, type InkDrawing, type Stroke, type StrokeOp } from "../../shared/drawing";
 import type { DrawingDefaults, NoteInfo, RecognizedLine, ServerMessage, SessionInfo } from "../../shared/protocol";
 import { FONTS } from "../../shared/fonts";
 import { Board, type Selection } from "./canvas/board";
@@ -27,6 +27,10 @@ let vaultName = "";
 let canRecognize = false;
 const firstRun = store.prefs() === null;
 let finishing = false;
+/** "Finish and start the next drawing": ask for a new one once Obsidian confirms the save. */
+let finishNext = false;
+/** A "New drawing" request is waiting for Obsidian's answer. */
+let requesting = false;
 const saved = store.prefs();
 const prefs: Prefs = {
   tool: "pen", color: "auto", width: 2.5, fingerDraws: false, background: "grid",
@@ -46,7 +50,9 @@ const board = new Board($("board"), {
   onHistory: () => renderTools(),
   onPenSeen: () => renderTools(),
   onSelect: (sel) => onSelect(sel),
-  onTapText: (s) => openTextEdit(s),
+  onTapText: (s) => (board.tool !== "type" ? openTextEdit(s) : typing ? commitType() : openType(s.pts[0], s.pts[1], s)),
+  onTypeAt: (x, y) => (typing ? commitType() : openType(x, y)),
+  onPick: () => renderSelBar(),
 });
 Object.assign(board, { fingerDraws: prefs.fingerDraws, background: prefs.background, shape: prefs.shape });
 
@@ -105,12 +111,17 @@ function onMessage(m: ServerMessage): void {
     case "DRAWING_ENDED":
       if (session && m.sessionId === session.sessionId) {
         const msg = m.reason === "finished" ? "Saved to Obsidian ✓" : m.reason === "cancelled" ? "Drawing cancelled" : m.reason === "recovered" ? "Recovered ink saved in Obsidian ✓" : "Drawing closed";
+        const next = finishNext && m.reason === "finished";
+        finishNext = false;
         endLocal();
         toast(m.detail && m.reason !== "finished" ? `${msg} — ${m.detail}` : msg);
+        if (next) requestDrawing();
       }
       break;
     case "SESSION_ERROR":
       finishing = false;
+      finishNext = false;
+      requesting = false;
       if (m.code === "save_failed") toast(m.message, true);
       else if (m.code !== "stale_session") toast(m.message, true);
       break;
@@ -151,7 +162,9 @@ function adopt(info: SessionInfo, announce: boolean): void {
   }
   session = { sessionId: info.sessionId, drawingId: info.drawingId, mode: info.mode, note: info.note, doc: info.doc, seq: info.seq, acked: info.seq, outbox: [] };
   finishing = false;
+  requesting = false;
   closeText();
+  closeType();
   persist();
   board.load(session.doc);
   board.enabled = true;
@@ -164,6 +177,7 @@ function endLocal(): void {
   session = null;
   finishing = false;
   closeText();
+  closeType();
   store.setSession(null);
   board.load(emptyDoc());
   board.enabled = false;
@@ -215,6 +229,8 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 function selectTool(t: Tool, save = true): void {
   if (t === "text" && !canRecognize) t = "pen";
   if (board.tool === "text" && t !== "text") closeText();
+  if (t !== "type") commitType();
+  if (t !== "select") board.clearPick();
   board.tool = t;
   if (isInkTool(t)) Object.assign(board, style(t));
   if (save) savePrefs();
@@ -226,11 +242,19 @@ function inkTool(): InkTool {
   return isInkTool(board.tool) ? board.tool : "pen";
 }
 
+/** Select and type keep their tool when a colour or size is picked; the others switch to the pen. */
+const keepsTool = (t: Tool) => t === "select" || t === "type";
+
 function setColor(c: string): void {
   const t = inkTool();
   prefs.styles![t] = { ...style(t), color: c };
   prefs.recent = [c, ...(prefs.recent ?? []).filter((x) => x !== c)].slice(0, 4);
-  if (!isInkTool(board.tool)) board.tool = t;
+  if (board.tool === "select" && board.pickedStrokes.length) board.recolorPicked(c);
+  if (typing) {
+    typing.color = c as Stroke["color"];
+    styleType();
+  }
+  if (!isInkTool(board.tool) && !keepsTool(board.tool)) board.tool = t;
   Object.assign(board, style(t));
   savePrefs();
 }
@@ -238,7 +262,7 @@ function setColor(c: string): void {
 function setWidth(w: number): void {
   const t = inkTool();
   prefs.styles![t] = { ...style(t), width: Math.min(24, Math.max(0.5, w)) };
-  if (!isInkTool(board.tool)) board.tool = t;
+  if (!isInkTool(board.tool) && !keepsTool(board.tool)) board.tool = t;
   Object.assign(board, style(t));
   savePrefs();
 }
@@ -275,6 +299,18 @@ function renderStatus(): void {
   $("idleVault").textContent = st === "connected" ? `Connected to ${vaultName}` : st === "connecting" ? "Connecting to Obsidian…" : "Waiting for Obsidian on your computer…";
   $("idleNote").textContent = followNote ? followNote.name : "—";
   $("idleNote").title = followNote?.path ?? "";
+  const nb = $<HTMLButtonElement>("newHere");
+  nb.disabled = st !== "connected" || !followNote || requesting;
+  nb.textContent = requesting ? "Starting…" : "New drawing here";
+}
+
+/** Ask Obsidian for a new drawing at the cursor of the note it shows. */
+function requestDrawing(): void {
+  if (session || requesting) return;
+  if (!conn.send({ type: "DRAWING_REQUEST" })) return toast("Not connected to Obsidian.", true);
+  requesting = true;
+  renderStatus();
+  window.setTimeout(() => { if (requesting) { requesting = false; renderStatus(); } }, 10000);
 }
 
 /** Colour swatch button. Built with the DOM: the page's CSP rejects inline style attributes. */
@@ -321,6 +357,7 @@ function renderTools(): void {
   $("exportGrid").classList.toggle("on", !!session?.doc.exportGrid);
   $("zoomLabel").textContent = Math.round(board.zoom * 100) + "%";
   if (!$("sizePop").hidden) renderSizePop();
+  renderSelBar();
   fitBar();
 }
 
@@ -340,7 +377,7 @@ function fitBar(force = false): void {
   bar.classList.remove("overflow");
   for (let level = 0; level <= FIT_LEVELS; level++) {
     for (let i = 1; i <= FIT_LEVELS; i++) bar.classList.toggle(`c${i}`, i <= level);
-    if (tools.scrollWidth <= tools.clientWidth + 1) return;
+    if (tools.scrollWidth <= tools.clientWidth) return;
   }
   // Narrower than any full-screen iPad (e.g. Split View): fall back to scrolling, left-aligned so
   // no tool ends up off-screen to the left, where a centred row cannot be scrolled to.
@@ -677,6 +714,170 @@ textInput.addEventListener("input", () => {
   updatePreview();
 });
 
+// ---------- type text (written straight onto the page) ----------
+interface Typing {
+  x: number;
+  baseline: number;
+  t: number;
+  color: Stroke["color"];
+  font: FontId;
+  size: number;
+  note: boolean;
+  /** The text item being changed (hidden on the board while its editor is open). */
+  edit: Stroke | null;
+}
+let typing: Typing | null = null;
+let typeFrame = 0;
+const typeInput = $<HTMLTextAreaElement>("typeInput");
+const TYPE_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96, 128];
+
+/** Open the text editor at a spot (new text) or over an existing text item. */
+function openType(x: number, y: number, edit?: Stroke): void {
+  if (!session) return;
+  if (textEdit) closeText();
+  commitType();
+  const size = edit?.size ?? prefs.typeSize ?? 24;
+  typing = {
+    x: edit ? x : x - 2, baseline: edit ? y : y + size * 0.35, t: edit?.t ?? Date.now(),
+    color: edit?.color ?? (style("pen").color as Stroke["color"]),
+    font: edit?.font ?? prefs.font ?? DEFAULT_FONT, size, note: edit ? !!edit.note : !!prefs.typeNote, edit: edit ?? null,
+  };
+  board.clearPick();
+  if (edit) board.setPreview(null, [edit.id]);
+  typeInput.value = edit?.text ?? "";
+  typeInput.hidden = false;
+  $("typeBar").hidden = false;
+  styleType();
+  // Inside the tap's own event, so iPadOS shows the keyboard.
+  typeInput.focus({ preventScroll: true });
+  typeInput.setSelectionRange(typeInput.value.length, typeInput.value.length);
+  void ensureFont(typing.font);
+  const follow = () => {
+    if (!typing) return;
+    placeType();
+    typeFrame = window.requestAnimationFrame(follow); // the board can pan and zoom under it
+  };
+  window.cancelAnimationFrame(typeFrame);
+  follow();
+}
+
+/** Font, size, colour and note look of the editor, then its box. */
+function styleType(): void {
+  const ty = typing;
+  if (!ty) return;
+  typeInput.className = `typebox f-${ty.font}${ty.note ? " note" : ""}`;
+  const c = ty.color === "auto" ? (ty.note ? "#1f2328" : "") : ty.color;
+  typeInput.style.color = c;
+  $("typeSize").textContent = `${ty.size}`;
+  $("typeNote").classList.toggle("on", ty.note);
+  for (const b of document.querySelectorAll<HTMLElement>("[data-tfont]")) b.classList.toggle("on", b.dataset.tfont === ty.font);
+  placeType();
+}
+
+let typeBoxKey = "";
+function placeType(): void {
+  const ty = typing;
+  if (!ty) return;
+  const z = board.zoom;
+  const px = ty.size * z;
+  const p = board.screenOf(ty.x, ty.baseline);
+  const key = [p.x, p.y, px, typeInput.value, typeInput.className].join("|");
+  if (key === typeBoxKey) return;
+  typeBoxKey = key;
+  typeInput.style.fontSize = `${px}px`;
+  typeInput.style.left = `${p.x}px`;
+  typeInput.style.top = `${p.y - px * 0.98}px`; // one line is 1.3em; the baseline sits ~0.98em down
+  typeInput.style.removeProperty("width"); // back to its natural size (cols=1, rows=1) to measure the text
+  typeInput.style.removeProperty("height");
+  typeInput.style.width = `${typeInput.scrollWidth + px * 0.6}px`;
+  typeInput.style.height = `${typeInput.scrollHeight}px`;
+}
+
+function typedStroke(): Stroke | null {
+  const ty = typing;
+  if (!ty) return null;
+  const text = cleanText(typeInput.value).replace(/\s+$/, "").replace(/^\n+/, "");
+  if (!text.trim()) return null;
+  const s: Stroke = { id: randomToken(12), t: ty.t, color: ty.color, width: 1, pen: false, kind: "text", text, font: ty.font, size: ty.size, pts: [Math.round(ty.x * 100) / 100, Math.round(ty.baseline * 100) / 100, 0] };
+  if (ty.note) s.note = true;
+  return s;
+}
+
+/** Put the typed text on the page (an emptied edit removes the text). */
+function commitType(): void {
+  const ty = typing;
+  if (!ty) return;
+  const s = typedStroke();
+  closeType();
+  if (ty.edit) {
+    const e = ty.edit;
+    const same = s && s.text === e.text && s.font === e.font && s.size === e.size && s.color === e.color && !!s.note === !!e.note;
+    if (!same) board.replace([e], s ? [s] : []);
+  } else if (s) board.add([s]);
+  if (s) {
+    prefs.font = ty.font;
+    prefs.typeSize = ty.size;
+    if (!ty.edit) prefs.typeNote = ty.note;
+    savePrefs();
+  }
+}
+
+function cancelType(): void {
+  closeType();
+}
+
+function closeType(): void {
+  if (!typing) return;
+  const editing = !!typing.edit;
+  typing = null;
+  typeBoxKey = "";
+  window.cancelAnimationFrame(typeFrame);
+  typeInput.blur();
+  typeInput.hidden = true;
+  $("typeBar").hidden = true;
+  if (editing) board.clearSelection(); // shows the original again (or its replacement)
+}
+
+function stepTypeSize(dir: 1 | -1): void {
+  const ty = typing;
+  if (!ty) return;
+  const i = TYPE_SIZES.findIndex((v) => v >= ty.size);
+  const at = i < 0 ? TYPE_SIZES.length - 1 : TYPE_SIZES[i] === ty.size ? i : dir > 0 ? i - 1 : i;
+  ty.size = TYPE_SIZES[Math.max(0, Math.min(TYPE_SIZES.length - 1, at + dir))];
+  styleType();
+}
+
+$("typeFonts").replaceChildren(...FONT_IDS.map((id) => {
+  const b = document.createElement("button");
+  b.dataset.tfont = id;
+  b.className = `font f-${id}`;
+  b.textContent = FONTS[id].label;
+  b.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the keyboard up
+  b.addEventListener("click", () => {
+    if (!typing) return;
+    typing.font = id;
+    void ensureFont(id);
+    styleType();
+    typeInput.focus({ preventScroll: true });
+  });
+  return b;
+}));
+for (const id of ["typeSmaller", "typeBigger", "typeNote", "typeDone"]) $(id).addEventListener("pointerdown", (e) => e.preventDefault());
+typeInput.addEventListener("input", () => placeType());
+
+// ---------- select tool ----------
+function renderSelBar(): void {
+  const picked = board.tool === "select" ? board.pickedStrokes : [];
+  const bar = $("selBar");
+  bar.hidden = picked.length === 0;
+  if (!picked.length) return;
+  $("selCount").textContent = `${picked.length} item${picked.length > 1 ? "s" : ""}`;
+  const one = picked.length === 1 && picked[0].kind === "text" ? picked[0] : null;
+  $("selEdit").hidden = !one;
+  $("selNote").hidden = !one;
+  $("selNote").classList.toggle("on", !!one?.note);
+}
+
 // ---------- toolbar ----------
 function on(id: string, fn: () => void): void {
   $(id).addEventListener("click", (e) => {
@@ -693,6 +894,8 @@ for (const b of document.querySelectorAll<HTMLElement>("[data-tool]"))
       selectTool(t);
       closePops();
       if (t === "text") toast("Circle what you wrote. Tap a text to edit it.");
+      else if (t === "select") toast("Circle or tap things to pick them. Drag to move, the corner dot to resize.");
+      else if (t === "type") toast("Tap where the text goes, then type. Tap a text to change it.");
     }
   });
 document.addEventListener("click", (e) => {
@@ -719,6 +922,33 @@ $("customColor").addEventListener("change", () => {
   setColor(($<HTMLInputElement>("customColor").value || "#7c3aed").toLowerCase());
   closePops();
 });
+on("typeSmaller", () => stepTypeSize(-1));
+on("typeBigger", () => stepTypeSize(1));
+on("typeNote", () => {
+  if (!typing) return;
+  typing.note = !typing.note;
+  styleType();
+});
+on("typeDone", () => commitType());
+on("selColor", () => openPop("palettePop", $("selColor")));
+on("selEdit", () => {
+  const s = board.pickedStrokes[0];
+  if (s?.kind !== "text") return;
+  selectTool("type");
+  openType(s.pts[0], s.pts[1], s);
+});
+on("selNote", () => {
+  const s = board.pickedStrokes[0];
+  if (s?.kind !== "text") return;
+  const next: Stroke = { ...s, id: randomToken(12) };
+  if (s.note) delete next.note;
+  else next.note = true;
+  board.replace([s], [next]);
+  board.pickIds([next.id]);
+});
+on("selDup", () => board.duplicatePicked());
+on("selDel", () => board.deletePicked());
+on("selDone", () => board.clearPick());
 on("textCancel", () => closeText());
 on("textApply", () => applyText());
 on("undo", () => board.undo());
@@ -730,23 +960,31 @@ on("gridBtn", () => {
 });
 on("handBtn", () => { board.fingerDraws = !board.fingerDraws; savePrefs(); toast(board.fingerDraws ? "Fingers now draw" : "Fingers pan & zoom; Pencil draws"); });
 on("fitBtn", () => { board.fit(); renderTools(); });
-on("finish", () => {
-  if (!session || finishing) return;
+on("finish", () => finish());
+on("finishNext", () => {
+  $("menu").classList.remove("show");
+  if (session && finish()) finishNext = true;
+});
+on("newHere", () => requestDrawing());
+function finish(): boolean {
+  if (!session || finishing) return false;
   if (textEdit) closeText();
+  commitType();
   if (!sendSnapshot("DRAWING_FINISH")) {
     toast("Not connected — your ink is safe on this iPad. Press Finish again once connected.", true);
-    return;
+    return false;
   }
   finishing = true;
   renderTools();
-  window.setTimeout(() => { if (finishing) { finishing = false; renderTools(); } }, 15000);
-});
+  window.setTimeout(() => { if (finishing) { finishing = false; finishNext = false; renderTools(); } }, 15000);
+  return true;
+}
 on("moreBtn", () => { closePops(); $("menu").classList.toggle("show"); });
 document.addEventListener("pointerdown", (e) => {
   const t = e.target as HTMLElement;
   const menu = $("menu");
   if (menu.classList.contains("show") && !menu.contains(t) && !$("moreBtn").contains(t)) menu.classList.remove("show");
-  if (!t.closest(".pop") && !t.closest("#paletteBtn,#sizeBtn,#shapeTool,[data-tool],.chip")) closePops();
+  if (!t.closest(".pop") && !t.closest("#paletteBtn,#sizeBtn,#shapeTool,#selColor,[data-tool],.chip")) closePops();
 });
 on("clearBtn", () => {
   $("menu").classList.remove("show");
@@ -777,17 +1015,29 @@ on("unpairBtn", () => {
 // Keyboard shortcuts (iPad with keyboard, or desktop testing)
 document.addEventListener("keydown", (e) => {
   const tag = (e.target as HTMLElement).tagName;
-  if (e.key === "Escape") { closePops(); if (textEdit) closeText(); return; }
+  if (e.key === "Escape") {
+    closePops();
+    if (textEdit) closeText();
+    else if (typing) cancelType();
+    else board.clearPick();
+    return;
+  }
+  if (typing && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitType(); return; }
   if (tag === "INPUT" || tag === "TEXTAREA") return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) board.redo(); else board.undo(); }
   else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); board.redo(); }
+  else if (mod && e.key.toLowerCase() === "a" && session) { e.preventDefault(); selectTool("select"); board.pickAll(); }
+  else if (mod && e.key.toLowerCase() === "d" && board.tool === "select") { e.preventDefault(); board.duplicatePicked(); }
   else if (mod) return;
+  else if ((e.key === "Delete" || e.key === "Backspace") && board.tool === "select") { e.preventDefault(); board.deletePicked(); }
+  else if (e.key === "v") selectTool("select");
   else if (e.key === "e") selectTool("eraser");
   else if (e.key === "p") selectTool("pen");
   else if (e.key === "h") selectTool("hl");
   else if (e.key === "s") selectTool("shape");
-  else if (e.key === "t" && canRecognize) selectTool("text");
+  else if (e.key === "t") selectTool("type");
+  else if (e.key === "r" && canRecognize) selectTool("text");
 });
 
 // ---------- pairing ----------

@@ -69,6 +69,18 @@ async function main() {
           log(`RECOGNIZE ${m.strokes.length} strokes`);
           return recognize(c, m);
         }
+        if (m.type === "DRAWING_REQUEST") {
+          log("DRAWING_REQUEST");
+          // Same rule as the plugin: refuse while ink is open, else start at the note.
+          return manager.settled().then(async () => {
+            if (manager.active && !manager.disposable) {
+              c.send({ v: PROTOCOL_VERSION, type: "SESSION_ERROR", code: "start_failed", message: "A drawing is already open. Finish it first." });
+              return;
+            }
+            if (manager.active) await manager.cancel();
+            await startNew();
+          });
+        }
         if (m.type === "STROKE_BATCH") log(`STROKE_BATCH seq=${m.seq} ops=${m.ops.map((o) => o.op === "add" ? `add(${o.strokes.map((s) => s.pts.length / 3 + "pts" + (s.pen ? ",pen p=" + s.pts[2] : "")).join(",")})` : `remove(${o.ids.length})`).join(" ")}`);
         else log(`${m.type}${"seq" in m ? " seq=" + m.seq : ""}`);
         return manager.handleMessage(c, m);

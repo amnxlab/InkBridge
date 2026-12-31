@@ -44,6 +44,16 @@ Setup: install InkBridge in a **test vault first** (e.g. `.test-vault-obsidian`,
 - [ ] T7 The text in the Obsidian note looks the same as on the iPad, in light and dark theme.
 - [ ] T8 Several lines circled at once come out as several lines.
 
+## B3. Type, select and start from the iPad (0.3)
+- [ ] B3-1 Type tool: tap the page with the Pencil, then with a finger. The keyboard appears both times and the text box sits where you tapped.
+- [ ] B3-2 Type a few words, change font and size, turn on **Sticky note**, tap **Done**. The text matches what was in the box, in the note too.
+- [ ] B3-3 Tap the text with the Type tool, change it, tap **Done**. Empty it and tap **Done**: it is removed. Undo brings it back.
+- [ ] B3-4 With the keyboard up, the typing bar stays visible above it, and the text box follows when you pan or zoom.
+- [ ] B3-5 Write in the text box with the Pencil (iPadOS Scribble). Note whether Scribble turns it into text.
+- [ ] B3-6 Select tool: circle some ink, drag it, resize it from the corner dot, recolour, duplicate, delete. Each is one undo step and shows in Obsidian.
+- [ ] B3-7 On the waiting screen, tap **New drawing here**. A drawing starts at the cursor in Obsidian. Try it with a drawing already open on the computer: it is refused with a message.
+- [ ] B3-8 **⋯ → Finish and start the next drawing**: the first is saved and the next opens just below it.
+
 ## C. Obsidian integration (core acceptance scenario)
 - [ ] C1 Open `sample_note.md`, cursor under *Sketch here*, press **Ctrl+Alt+I**.
 - [ ] C2 The iPad shows "Write now → sample_note.md" with the 📌 pin.

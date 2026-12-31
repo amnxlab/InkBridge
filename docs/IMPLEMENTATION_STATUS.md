@@ -1,4 +1,4 @@
-# Implementation status (2026-12-30)
+# Implementation status (2026-12-31, 0.3.0)
 
 Legend: **✅ Verified** = exercised by an automated test that passed on this machine · **🟡 Implemented, not verified** · **⬜ Not done**.
 "Real Obsidian" = Obsidian 1.16.2 (Windows installer), run as an isolated instance on a disposable vault. "Simulated iPad" = a Node WebSocket client, or the real companion page in headless Edge with synthetic `pointerType:"pen"` events.
@@ -9,10 +9,24 @@ Legend: **✅ Verified** = exercised by an automated test that passed on this ma
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer) | `npm test` | **60 / 60 passed** |
+| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer) | `npm test` | **65 / 65 passed** |
 | Type check | `npm run typecheck` | clean |
-| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` | **34 / 34 passed** |
-| Real Obsidian end to end (0.2.0 build) | `npm run e2e:obsidian` | **33 / 33 passed** |
+| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` | **51 / 51 passed** |
+| Real Obsidian end to end (0.3.0 build) | `npm run e2e:obsidian` | **39 / 39 passed** |
+
+## 0.3.0: type, select, sticky notes, start from the iPad
+
+| Item | Status |
+|---|---|
+| Type tool: tap (Pencil or finger) opens a text box with keyboard focus; fonts, size, Sticky note; Done / Escape | ✅ e2e (tap, typed text, font + size + note saved, finger tap, Escape adds nothing) · 🟡 on the iPad (keyboard, Scribble) |
+| Edit a text by tapping it; emptying it removes it | ✅ e2e (edit replaces, no duplicate) · 🟡 removal by emptying only in code |
+| Sticky notes in the saved SVG (card behind glyph outlines) | ✅ unit test + e2e SVG check |
+| Select: lasso / tap pick, move, corner resize, duplicate, recolour, delete, Cmd+A | ✅ e2e for each · 🟡 on the iPad |
+| Move/resize maths (anchor, width and text size scale within limits) | ✅ unit tests |
+| New drawing here (iPad → DRAWING_REQUEST → insert at the cursor); refused while ink is open | ✅ real Obsidian e2e + companion e2e |
+| Finish and start the next drawing | ✅ companion e2e |
+| Right-click menu item and ribbon button in Obsidian | ✅ real Obsidian e2e |
+| Toolbar fit with the two new tools, all 10 iPad sizes | ✅ e2e |
 
 ## 0.2.0: tools and handwriting → text
 

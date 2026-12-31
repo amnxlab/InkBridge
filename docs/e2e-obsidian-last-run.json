@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-31T08:37:15.647Z",
+  "at": "2026-12-31T18:11:55.421Z",
   "obsidian": "1.16.2 (installer)",
   "results": [
     {
@@ -35,12 +35,12 @@
     {
       "name": "Ctrl+Alt+I starts a drawing pinned to the note",
       "ok": true,
-      "detail": "ink_adgmns584g"
+      "detail": "ink_4ldwipsgjf"
     },
     {
       "name": "embed inserted on its own line right under the cursor line",
       "ok": true,
-      "detail": "[\"Drawings go below this line.\",\"![[ink_adgmns584g.svg]]\",\"\"]"
+      "detail": "[\"Drawings go below this line.\",\"![[ink_4ldwipsgjf.svg]]\",\"\"]"
     },
     {
       "name": "placeholder SVG exists before any ink",
@@ -115,7 +115,7 @@
     {
       "name": "editing updates the same files (rev 2), no duplicates",
       "ok": true,
-      "detail": "rev 2, files ink_adgmns584g.json,ink_adgmns584g.svg"
+      "detail": "rev 2, files ink_4ldwipsgjf.json,ink_4ldwipsgjf.svg"
     },
     {
       "name": "no unplaced drawings after rename",
@@ -140,7 +140,7 @@
     {
       "name": "after a crash Obsidian restores the unfinished drawing",
       "ok": true,
-      "detail": "{\"state\":\"recovering\",\"id\":\"ink_ymx27ynfwx\",\"n\":2}"
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_p1u930p79c\",\"n\":2}"
     },
     {
       "name": "the paired iPad reconnects after restart without pairing",
@@ -161,6 +161,26 @@
       "name": "a settings toggle updates and saves the setting",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "ribbon button: Start writing on the iPad",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "right-click in a note offers Start writing on the iPad",
+      "ok": true,
+      "detail": "Add linkAdd external linkSelect allFormatParagraphInsertStart writing on the iPadEdit drawing on the iPadCutCopyPastePas"
+    },
+    {
+      "name": "New drawing on the iPad: Obsidian starts one at the cursor of the open note",
+      "ok": true,
+      "detail": "ink_38y5g3p4fv"
+    },
+    {
+      "name": "a second request while ink is open is refused, nothing lost",
+      "ok": true,
+      "detail": "A drawing is already open in renamed_note.md. Finish it first."
     },
     {
       "name": "revoked device is disconnected and refused",
