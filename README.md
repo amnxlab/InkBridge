@@ -151,18 +151,20 @@ Recognition runs offline on your computer, with the handwriting recognizer built
 
 <p align="center"><img src="docs/images/themes.png" alt="The same note in Obsidian's dark and light themes; the drawing's ink adapts to each." width="100%"></p>
 
+When you start a drawing, InkBridge adds **one line** to your note, at the cursor. It is an ordinary Obsidian image embed, so it looks like this in the note's source (each drawing gets its own random name):
+
 ```markdown
-## Setup sketch
 ![[InkBridge/ink_mywn4wqqjz.svg]]
 ```
 
-```
-InkBridge/
-  ink_mywn4wqqjz.svg    what the note shows; a normal SVG that displays even without the plugin
-  ink_mywn4wqqjz.json   the editable drawing: strokes, colours, text
-```
+The drawing itself is saved as two files in the `InkBridge` folder of your vault (you can choose another folder in *Settings → InkBridge*):
 
-The embed is a normal Obsidian embed. Its unique id lets InkBridge find the drawing again after you rename or move the note. The note itself is written only once, when the drawing starts.
+| File | What it is |
+|---|---|
+| `ink_mywn4wqqjz.svg` | The picture the note shows. A normal SVG image, so it still displays if the plugin is turned off or the vault is opened elsewhere. |
+| `ink_mywn4wqqjz.json` | The editable drawing: strokes, colours and text. InkBridge uses it when you open the drawing again. |
+
+Your note is changed only that once, when the drawing starts. After that, InkBridge only updates these two files. Because the name is unique, InkBridge still finds the drawing after you rename or move the note.
 
 ## Commands
 
