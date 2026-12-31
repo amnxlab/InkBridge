@@ -1,0 +1,34 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please do **not** paste IP addresses, device tokens or the contents of `~/.inkbridge`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: InkBridge, Obsidian, and your operating system.
+      placeholder: InkBridge 0.2.2 · Obsidian 1.16.2 · Windows 11
+    validations:
+      required: true
+  - type: input
+    id: ipad
+    attributes:
+      label: iPad
+      description: iPad model, iPadOS version and pen (e.g. Apple Pencil 2, Apple Pencil USB-C).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: In Obsidian press Ctrl+Shift+I, open Console, filter for "InkBridge", and paste what you see.
+      render: text

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src/generated/
+.test-vault/
+*.log
+.test-vault-obsidian/
+docs/screenshots/obsidian-error.png

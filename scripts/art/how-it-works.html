@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="art.css">
+<script>if (location.search.includes("light")) document.documentElement.className = "light";</script>
+<style>
+  #root { display: inline-block; padding: 18px; }
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .node { width: 250px; border-radius: 18px; background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 22px 20px 20px; }
+  .node svg { width: 46px; height: 46px; margin-bottom: 12px; }
+  .node h3 { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
+  .node p { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+  .link { width: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 6px; }
+  .link svg { width: 132px; height: 22px; }
+  .link b { font-size: 13.5px; font-weight: 600; margin-top: 8px; }
+  .link span { font-size: 12.5px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
+  .chips { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+  .chip { font-size: 13.5px; padding: 6px 14px; border-radius: 99px; box-shadow: 0 0 0 1px var(--line); color: var(--muted); background: var(--card); }
+  .chip::before { content: "✓ "; color: #2fbf71; font-weight: 700; }
+  .ic { fill: none; stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .gs { fill: none; stroke: var(--gold); stroke-width: 2.2; stroke-linecap: round; }
+  .light .gs { stroke: #c9951f; }
+</style></head><body><div id="root">
+  <div class="flow">
+    <div class="node">
+      <svg viewBox="0 0 48 48"><rect class="ic" x="7" y="4" width="34" height="40" rx="5"/><path class="gs" d="M14 28c4-8 7-8 9-3s5 5 11-6"/><circle cx="24" cy="39.5" r="1.3" fill="currentColor"/></svg>
+      <h3>iPad</h3><p>Open InkBridge in Safari or from the Home Screen. Write with Apple&nbsp;Pencil.</p>
+    </div>
+    <div class="link">
+      <svg viewBox="0 0 132 22"><path d="M4 11h124" stroke="var(--muted)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/><path d="M14 4L4 11l10 7M118 4l10 7-10 7" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>Your Wi-Fi or Tailscale</b><span>paired once; every connection is authenticated</span>
+    </div>
+    <div class="node">
+      <svg viewBox="0 0 48 48"><rect class="ic" x="4" y="7" width="40" height="27" rx="3"/><path class="ic" d="M17 41h14M24 34v7"/><path class="gs" d="M12 24c3-6 6-6 8-2s4 4 8-4"/></svg>
+      <h3>Obsidian on your computer</h3><p>The InkBridge plugin runs a small server on your local network and serves the iPad page.</p>
+    </div>
+    <div class="link">
+      <svg viewBox="0 0 132 22"><path d="M4 11h120" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/><path d="M118 4l10 7-10 7" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>Live, as you write</b><span>each stroke shows up in the note</span>
+    </div>
+    <div class="node">
+      <svg viewBox="0 0 48 48"><path class="ic" d="M11 4h18l10 10v30H11z"/><path class="ic" d="M29 4v10h10"/><path class="gs" d="M16 31c3-6 5-6 7-2s4 4 9-4"/></svg>
+      <h3>Your note</h3><p>The drawing lands at the cursor: an SVG the note shows, plus a JSON file you can edit later.</p>
+    </div>
+  </div>
+  <div class="chips"><span class="chip">No cloud</span><span class="chip">No account</span><span class="chip">Nothing to install on the iPad</span></div>
+</div></body></html>

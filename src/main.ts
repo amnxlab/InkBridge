@@ -1,0 +1,432 @@
+import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
+import * as os from "os";
+import * as path from "path";
+import { promises as fs } from "fs";
+import { emptyDrawing } from "../shared/drawing";
+import { PROTOCOL_VERSION, type NoteInfo } from "../shared/protocol";
+import { DeviceStore } from "./connection/device-store";
+import { lanAddresses } from "./connection/net";
+import { InkServer, requestRelease, type Asset } from "./connection/server";
+import { COMPANION_ASSETS } from "./generated/assets";
+import { LivePreview } from "./rendering/live-preview";
+import { SessionManager } from "./sessions/manager";
+import { DEFAULT_SETTINGS, type InkBridgeSettings } from "./settings/settings";
+import { InkBridgeSettingTab } from "./settings/tab";
+import { drawingIdsIn, drawingIdsNearLine, planInsertion } from "./storage/markdown";
+import { ObsidianHost } from "./storage/obsidian-host";
+import { ConfirmModal, PairingModal, PickModal, StatusModal } from "./ui/modals";
+import { FONTS, FontBook, toArrayBuffer } from "../shared/fonts";
+import { WindowsInkRecognizer, type Recognizer } from "./recognition/windows-ink";
+import { makeRecognizeHandler } from "./recognition/handler";
+
+export default class InkBridgePlugin extends Plugin {
+  override settings: InkBridgeSettings = { ...DEFAULT_SETTINGS };
+  store!: DeviceStore;
+  manager!: SessionManager;
+  host!: ObsidianHost;
+  server: InkServer | null = null;
+  serverError: string | null = null;
+  private preview!: LivePreview;
+  private assets: Record<string, Asset> = {};
+  private listeners = new Set<() => void>();
+  private statusEl!: HTMLElement;
+  private lastNote: string | null = null;
+  private unloading = false;
+  private recognizer: Recognizer | null = null;
+  private recognize = makeRecognizeHandler(() => this.getRecognizer(), (m) => console.warn("InkBridge:", m));
+
+  override async onload(): Promise<void> {
+    await this.loadSettings();
+    for (const [p, a] of Object.entries(COMPANION_ASSETS)) this.assets[p] = { type: a.type, body: Buffer.from(a.b64, "base64") };
+    // Trusted devices are per computer, so one pairing serves every vault.
+    this.store = new DeviceStore(path.join(os.homedir(), ".inkbridge"));
+    await this.store.load().catch((e) => console.error("InkBridge: device store", e));
+    this.preview = new LivePreview(this.app);
+    const pluginDir = this.manifest.dir ?? normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}`);
+    this.host = new ObsidianHost(this.app, () => this.settings, () => this.saveSettings(), pluginDir, this.preview, (m) => console.warn("InkBridge:", m));
+    // The same handwriting fonts the iPad uses, so text in the SVG looks exactly like on the iPad.
+    const fonts = new FontBook((id) => {
+      const a = this.assets["/fonts/" + FONTS[id].file];
+      return a ? toArrayBuffer(a.body as Buffer) : null;
+    });
+    this.host.textRenderer = fonts.renderer;
+    this.manager = new SessionManager(this.host, { autosaveMs: this.settings.autosaveSeconds * 1000 });
+    this.manager.on((e) => {
+      this.host.hintNote = e.session?.note?.path ?? null;
+      this.changed();
+    });
+
+    this.addSettingTab(new InkBridgeSettingTab(this.app, this));
+    this.registerCommands();
+    this.statusEl = this.addStatusBarItem();
+    this.statusEl.addClass("inkbridge-statusbar", "mod-clickable");
+    this.statusEl.onclick = () => new StatusModal(this.app, this).open();
+    this.addRibbonIcon("pen-tool", "InkBridge status", () => new StatusModal(this.app, this).open());
+
+    // Follow mode: tell the iPad which note the next drawing would go to.
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.pushActiveNote()));
+    this.registerEvent(this.app.workspace.on("file-open", () => this.pushActiveNote()));
+    // Pinned mode: a session follows its note through renames/moves.
+    this.registerEvent(this.app.vault.on("rename", (f, oldPath) => {
+      if (f instanceof TFile) this.manager.noteRenamed(oldPath, f.path, f.name);
+    }));
+
+    this.app.workspace.onLayoutReady(async () => {
+      const restored = await this.manager.restoreDraft(this.settings.restoreDrafts).catch((e) => {
+        console.error("InkBridge: draft restore failed", e);
+        return null;
+      });
+      if (restored) new Notice(`InkBridge: unfinished drawing restored (${restored.note?.name ?? restored.drawingId}). Open InkBridge on the iPad to continue, or use Connection status → Finish/Cancel.`, 12_000);
+      if (this.settings.serverEnabled && this.settings.autoStart) await this.ensureServer(false);
+      this.changed();
+    });
+  }
+
+  override onunload(): void {
+    this.unloading = true;
+    void this.manager.flush().finally(() => this.manager.dispose());
+    void this.server?.stop();
+    this.server = null;
+    this.preview.dispose();
+    this.recognizer?.dispose();
+    this.recognizer = null;
+  }
+
+  /** Windows' built-in handwriting recognizer, started on first use. Null where unavailable. */
+  private getRecognizer(): Recognizer | null {
+    if (!this.settings.recognition || !WindowsInkRecognizer.supported() || this.unloading) return null;
+    this.recognizer ??= new WindowsInkRecognizer((m) => console.warn("InkBridge:", m));
+    return this.recognizer;
+  }
+
+  // ---------- settings ----------
+  async loadSettings(): Promise<void> {
+    const data = ((await this.loadData()) ?? {}) as Partial<InkBridgeSettings>;
+    this.settings = { ...DEFAULT_SETTINGS, ...data, unplaced: Array.isArray(data.unplaced) ? data.unplaced : [] };
+  }
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  private changed(): void {
+    this.renderStatusBar();
+    for (const fn of this.listeners) fn();
+  }
+
+  // ---------- server ----------
+  addresses(): { url: string; kind: string; iface: string }[] {
+    if (!this.server?.running) return [];
+    const scheme = this.server.secure ? "https" : "http";
+    const port = this.server.port;
+    const out = lanAddresses().map((a) => ({ url: `${scheme}://${a.address}:${port}`, kind: a.kind, iface: a.iface }));
+    if (this.settings.tlsHostname) out.unshift({ url: `${scheme}://${this.settings.tlsHostname}:${port}`, kind: "lan", iface: "certificate name" });
+    return out;
+  }
+
+  /**
+   * Make sure the server runs. `explicit` = the user asked for it right now (Start writing,
+   * Pair, enable); then, if another vault on this PC holds the port and is idle, take it over.
+   */
+  async ensureServer(explicit: boolean): Promise<boolean> {
+    if (this.server?.running) return true;
+    if (!this.settings.serverEnabled) {
+      this.serverError = "Server is disabled in Settings → InkBridge.";
+      this.changed();
+      return false;
+    }
+    let tls: { cert: Buffer; key: Buffer } | null = null;
+    if (this.settings.tlsCert && this.settings.tlsKey) {
+      try {
+        tls = { cert: await fs.readFile(this.settings.tlsCert), key: await fs.readFile(this.settings.tlsKey) };
+      } catch (e) {
+        this.serverError = "Could not read the TLS certificate/key: " + (e as Error).message;
+        new Notice("InkBridge: " + this.serverError);
+        this.changed();
+        return false;
+      }
+    }
+    const server = new InkServer({
+      port: this.settings.port,
+      tls,
+      hostname: this.settings.tlsHostname,
+      assets: this.assets,
+      store: this.store,
+      hooks: {
+        welcome: (c) => ({
+          v: PROTOCOL_VERSION, type: "WELCOME", vault: this.app.vault.getName(), deviceName: c.deviceName ?? "", note: this.activeNote(),
+          session: this.manager.info, secure: !!tls,
+          defaults: { penWidth: this.settings.penWidth, penColor: this.settings.penColor, background: this.settings.background, exportGrid: this.settings.exportGrid },
+          features: { recognize: this.settings.recognition && WindowsInkRecognizer.supported() },
+        }),
+        onAuthenticated: (c) => { this.manager.clientConnected(c); this.changed(); },
+        onMessage: (c, m) => (m.type === "RECOGNIZE" ? this.recognize(c, m) : this.manager.handleMessage(c, m)),
+        onClosed: (c) => { this.manager.clientClosed(c); this.changed(); },
+        onPairingChanged: () => this.changed(),
+        canRelease: () => this.manager.disposable,
+        onReleased: () => {
+          if (this.server === server) this.server = null;
+          this.manager.attach(null);
+          this.serverError = "Handed over to InkBridge in another vault. Use Start writing here to take it back.";
+          if (!this.unloading) new Notice("InkBridge: the iPad connection moved to another vault.");
+          this.changed();
+        },
+        log: (m) => console.warn("InkBridge:", m),
+      },
+    });
+    const attempt = async () => server.start();
+    try {
+      await attempt();
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "EADDRINUSE" && explicit) {
+        const r = await requestRelease(this.settings.port, await this.store.localSecret(), !!tls);
+        if (r === "released") {
+          await sleep(300);
+          try {
+            await attempt();
+          } catch (e2) {
+            return this.serverFailed(e2 as NodeJS.ErrnoException);
+          }
+        } else if (r === "refused") {
+          this.serverError = `Port ${this.settings.port} is used by InkBridge in another vault that has a drawing in progress. Finish it there first.`;
+          new Notice("InkBridge: " + this.serverError, 10_000);
+          this.changed();
+          return false;
+        } else return this.serverFailed(e as NodeJS.ErrnoException);
+      } else return this.serverFailed(e as NodeJS.ErrnoException);
+    }
+    this.server = server;
+    this.serverError = null;
+    this.manager.attach(server);
+    this.changed();
+    return true;
+  }
+
+  private serverFailed(e: NodeJS.ErrnoException): false {
+    this.serverError =
+      e.code === "EADDRINUSE"
+        ? `Port ${this.settings.port} is already in use (another app, or InkBridge in another vault). Pick another port or close it.`
+        : e.code === "EACCES"
+          ? `Not allowed to listen on port ${this.settings.port}.`
+          : `Server failed to start: ${e.message}`;
+    new Notice("InkBridge: " + this.serverError, 10_000);
+    this.changed();
+    return false;
+  }
+
+  async stopServer(): Promise<void> {
+    const s = this.server;
+    this.server = null;
+    this.manager.attach(null);
+    await s?.stop();
+    this.serverError = null;
+    this.changed();
+  }
+
+  async restartServer(): Promise<void> {
+    await this.stopServer();
+    await this.ensureServer(true);
+  }
+
+  async revokeDevice(id: string): Promise<void> {
+    await this.store.revoke(id);
+    this.server?.disconnectDevice(id, true);
+    new Notice("InkBridge: device revoked.");
+    this.changed();
+  }
+
+  private renderStatusBar(): void {
+    if (!this.statusEl) return;
+    const n = this.server?.clients().length ?? 0;
+    const s = this.manager?.info;
+    let text: string;
+    if (!this.server?.running) text = "✎ InkBridge off";
+    else if (s) text = `✎ ${s.state === "drawing" ? "Drawing" : s.state} → ${s.note?.name ?? "?"}`;
+    else text = n ? "✎ iPad connected" : "✎ InkBridge ready";
+    this.statusEl.setText(text);
+    this.statusEl.setAttr("aria-label", this.serverError ?? "InkBridge connection status");
+  }
+
+  // ---------- notes ----------
+  private activeNote(): NoteInfo | null {
+    const f = this.app.workspace.getActiveViewOfType(MarkdownView)?.file ?? this.app.workspace.getActiveFile();
+    return f && f.extension === "md" ? { name: f.name, path: f.path } : null;
+  }
+
+  private pushActiveNote(): void {
+    const note = this.activeNote();
+    if (!note || note.path === this.lastNote) return; // keep the last note while focus is elsewhere
+    this.lastNote = note.path;
+    this.server?.broadcast({ v: PROTOCOL_VERSION, type: "ACTIVE_NOTE_CHANGED", note });
+  }
+
+  // ---------- commands ----------
+  private registerCommands(): void {
+    this.addCommand({
+      id: "start-writing",
+      name: "Start writing",
+      // Suggested hotkey Ctrl+Alt+I is NOT set here, so no existing binding is overridden.
+      // Assign it in Settings → Hotkeys (the installer can add it when it is free).
+      editorCallback: (editor, view) => {
+        if (view instanceof MarkdownView) void this.startWriting(editor, view);
+      },
+    });
+    this.addCommand({
+      id: "edit-drawing",
+      name: "Edit drawing",
+      editorCallback: (editor, view) => {
+        if (view instanceof MarkdownView) void this.editDrawing(editor, view);
+      },
+    });
+    this.addCommand({ id: "connection-status", name: "Connection status", callback: () => new StatusModal(this.app, this).open() });
+    this.addCommand({ id: "pair-device", name: "Pair new device", callback: () => new PairingModal(this.app, this).open() });
+    this.addCommand({
+      id: "disconnect-device",
+      name: "Disconnect device",
+      callback: async () => {
+        await this.store.load();
+        const devices = this.store.list();
+        if (!devices.length) return void new Notice("InkBridge: no paired devices.");
+        const connected = new Set((this.server?.clients() ?? []).map((c) => c.deviceId));
+        type Item = { id: string; name: string; revoke: boolean };
+        const items: Item[] = devices.flatMap((d) => [
+          ...(connected.has(d.id) ? [{ id: d.id, name: `Disconnect ${d.name} (it may reconnect)`, revoke: false }] : []),
+          { id: d.id, name: `Revoke ${d.name} (must pair again)`, revoke: true },
+        ]);
+        new PickModal<Item>(this.app, items, (i) => i.name, (i) => {
+          if (i.revoke) void this.revokeDevice(i.id);
+          else this.server?.disconnectDevice(i.id, false);
+        }, "Choose a device…").open();
+      },
+    });
+    this.addCommand({
+      id: "finish-drawing",
+      name: "Finish current drawing (save from Obsidian)",
+      checkCallback: (checking) => {
+        if (!this.manager.active) return false;
+        if (!checking) void this.manager.finishFromObsidian();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "cancel-drawing",
+      name: "Cancel current drawing",
+      checkCallback: (checking) => {
+        if (!this.manager.active) return false;
+        if (!checking) this.confirmCancel();
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "insert-unplaced",
+      name: "Insert unplaced drawing here",
+      editorCallback: (editor, view) => {
+        if (view instanceof MarkdownView) this.insertUnplaced(editor, view);
+      },
+    });
+  }
+
+  confirmCancel(): void {
+    const s = this.manager.info;
+    if (!s) return;
+    if (s.doc.strokes.length === 0) return void this.manager.cancel();
+    new ConfirmModal(this.app, s.mode === "new" ? `Discard this drawing (${s.doc.strokes.length} strokes) and remove it from the note?` : "Discard the unsaved changes to this drawing?", "Discard", () => void this.manager.cancel()).open();
+  }
+
+  private noteOf(view: MarkdownView): NoteInfo | null {
+    return view.file ? { name: view.file.name, path: view.file.path } : null;
+  }
+
+  async startWriting(editor: Editor, view: MarkdownView): Promise<void> {
+    const note = this.noteOf(view);
+    if (!note || !view.file) return;
+    const cur = this.manager.info;
+    if (cur) {
+      if (this.manager.disposable) await this.manager.cancel(); // nothing drawn yet: move it here
+      else {
+        new Notice(`InkBridge: a drawing is in progress in ${cur.note?.name ?? "another note"}. Finish or cancel it first.`, 8000);
+        return;
+      }
+    }
+    if (!(await this.ensureServer(true))) return;
+    const id = this.host.newDrawingId();
+    const doc = emptyDrawing(id, 1180, 820, this.settings.background, this.settings.exportGrid);
+    let svg: TFile;
+    try {
+      svg = await this.host.createPlaceholder(doc); // must exist before the embed, or it renders as missing
+    } catch (e) {
+      new Notice("InkBridge: could not create the drawing file: " + (e as Error).message);
+      return;
+    }
+    let link = this.app.fileManager.generateMarkdownLink(svg, view.file.path);
+    if (!link.startsWith("!")) link = "!" + link;
+    const pos = editor.getCursor();
+    const plan = planInsertion(editor.getLine(pos.line), link);
+    if (plan.atLineEnd) {
+      editor.replaceRange(plan.text, { line: pos.line, ch: editor.getLine(pos.line).length });
+      editor.setCursor({ line: pos.line + 2, ch: 0 });
+    } else {
+      editor.replaceRange(plan.text, { line: pos.line, ch: 0 });
+      editor.setCursor({ line: pos.line + 1, ch: 0 });
+    }
+    await this.manager.startNew(doc, note);
+    const connected = (this.server?.clients().length ?? 0) > 0;
+    new Notice(connected ? `InkBridge: write on your iPad → ${note.name}` : "InkBridge: drawing ready — open InkBridge on your iPad.", 4000);
+  }
+
+  async editDrawing(editor: Editor, view: MarkdownView): Promise<void> {
+    const note = this.noteOf(view);
+    if (!note) return;
+    const lines = editor.getValue().split("\n");
+    let ids = drawingIdsNearLine(lines, editor.getCursor().line);
+    if (ids.length === 0) ids = drawingIdsIn(editor.getValue());
+    if (ids.length === 0) return void new Notice("InkBridge: no InkBridge drawing in this note. Put the cursor on a drawing's line.");
+    const go = async (id: string) => {
+      const cur = this.manager.info;
+      if (cur) {
+        if (cur.drawingId === id) return void new Notice("InkBridge: this drawing is already open on the iPad.");
+        if (this.manager.disposable) await this.manager.cancel();
+        else return void new Notice(`InkBridge: finish or cancel the drawing in ${cur.note?.name ?? "another note"} first.`);
+      }
+      let doc;
+      try {
+        doc = await this.host.loadDrawing(id);
+      } catch (e) {
+        return void new Notice(`InkBridge: ${id}.json is unreadable (${(e as Error).message}). Not opening it, to avoid overwriting it.`);
+      }
+      if (!doc) return void new Notice(`InkBridge: ${id}.json (the editable source) was not found, so this drawing can't be edited.`);
+      if (!(await this.ensureServer(true))) return;
+      await this.manager.startEdit(doc, note);
+      new Notice(`InkBridge: editing ${id} on the iPad.`, 3000);
+    };
+    if (ids.length === 1 || drawingIdsNearLine(lines, editor.getCursor().line, 0).length === 1) void go(ids[0]);
+    else new PickModal(this.app, ids, (i) => i, (i) => void go(i), "Which drawing?").open();
+  }
+
+  private insertUnplaced(editor: Editor, view: MarkdownView): void {
+    const items = this.settings.unplaced.filter((u) => this.host.svgFile(u.id));
+    if (items.length !== this.settings.unplaced.length) {
+      this.settings.unplaced = items;
+      void this.saveSettings();
+    }
+    if (!items.length || !view.file) return void new Notice("InkBridge: no unplaced drawings.");
+    const sourcePath = view.file.path;
+    new PickModal(this.app, items, (u) => `${u.id} — ${u.reason} (${new Date(u.at).toLocaleString()})`, (u) => {
+      const f = this.host.svgFile(u.id);
+      if (!f) return;
+      let link = this.app.fileManager.generateMarkdownLink(f, sourcePath);
+      if (!link.startsWith("!")) link = "!" + link;
+      const pos = editor.getCursor();
+      const plan = planInsertion(editor.getLine(pos.line), link);
+      editor.replaceRange(plan.text, plan.atLineEnd ? { line: pos.line, ch: editor.getLine(pos.line).length } : { line: pos.line, ch: 0 });
+      this.settings.unplaced = this.settings.unplaced.filter((x) => x.id !== u.id);
+      void this.saveSettings();
+    }, "Choose a drawing to insert…").open();
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -1,0 +1,27 @@
+/* InkBridge visual identity, used by every README image (rendered by scripts/art/render.mjs). */
+:root {
+  --ink: #14171f; --ink-2: #1b2130; --card: #222838; --line: rgba(255,255,255,.10);
+  --text: #e8eaf0; --muted: #9aa3b2; --gold: #f7d57e; --blue: #4f8cff;
+  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+:root.light { --card: #ffffff; --text: #1f2328; --muted: #59636e; --line: #d0d7de; --ink-2: #f6f8fa; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
+img { display: block; }
+
+/* device and window frames for screenshots */
+.ipad { background: #0b0d12; border-radius: 30px; padding: 14px; box-shadow: 0 0 0 1.5px #2b3140 inset, 0 18px 50px rgba(0,0,0,.28); }
+.ipad .screen { border-radius: 16px; overflow: hidden; }
+.window { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(127,127,127,.28), 0 18px 50px rgba(0,0,0,.25); }
+.crop { overflow: hidden; position: relative; }
+.crop img { position: absolute; }
+.shot { border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(127,127,127,.28); }
+
+/* arrow between two frames */
+.arrow { width: 64px; flex: none; display: grid; place-items: center; }
+.arrow svg { width: 52px; height: 52px; }
+.row { display: flex; align-items: center; gap: 0; }
+
+.gold { color: var(--gold); }
+.byline { font-size: 14px; letter-spacing: .32em; font-weight: 600; color: var(--muted); }
+.byline b { color: var(--gold); font-weight: 700; }

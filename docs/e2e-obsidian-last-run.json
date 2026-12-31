@@ -1,0 +1,176 @@
+{
+  "at": "2026-12-31T07:20:36.419Z",
+  "obsidian": "1.16.2 (installer)",
+  "results": [
+    {
+      "name": "plugin loads in real Obsidian and the server listens",
+      "ok": true,
+      "detail": "[\"http://192.168.1.50:18766\",\"http://100.64.0.10:18766\"]"
+    },
+    {
+      "name": "test instance uses its own trust store, not this computer's",
+      "ok": true,
+      "detail": "~\\AppData\\Local\\Temp\\inkbridge-obsidian-e2e\\home\\.inkbridge"
+    },
+    {
+      "name": "pairing dialog shows the address and the matching code",
+      "ok": true,
+      "detail": "Pair a new device | On the iPad, open this address in Safari: | http://192.168.1.50:18766 | http://100.64.0.10:18766 | Tip: in Safari tap Share → Add to Home Screen first, open InkBridge from that"
+    },
+    {
+      "name": "approval in Obsidian issues the device credential",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pairing dialog closes itself after approval",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "follow mode: the iPad sees the active note",
+      "ok": true,
+      "detail": "Notes/sample_note.md"
+    },
+    {
+      "name": "Ctrl+Alt+I starts a drawing pinned to the note",
+      "ok": true,
+      "detail": "ink_dsdmoxgr3q"
+    },
+    {
+      "name": "embed inserted on its own line right under the cursor line",
+      "ok": true,
+      "detail": "[\"Drawings go below this line.\",\"![[ink_dsdmoxgr3q.svg]]\",\"\"]"
+    },
+    {
+      "name": "placeholder SVG exists before any ink",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cursor moves below the drawing so typing continues",
+      "ok": true,
+      "detail": "line 21"
+    },
+    {
+      "name": "live preview shows the ink in the note while drawing (no file write needed)",
+      "ok": true,
+      "detail": "blob image 353x111"
+    },
+    {
+      "name": "switching notes updates follow mode only",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Finish commits rev 1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ink_<id>.json holds the editable strokes",
+      "ok": true,
+      "detail": "7 strokes"
+    },
+    {
+      "name": "ink_<id>.svg is the rendered drawing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the note text was written once (at Start) — not during drawing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "other note untouched",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Live Preview renders the saved SVG from the vault file",
+      "ok": true,
+      "detail": "353x111"
+    },
+    {
+      "name": "auto ink is light on the dark theme and dark on the light theme",
+      "ok": true,
+      "detail": "ink brightness: dark theme 192, light theme 76"
+    },
+    {
+      "name": "Reading view renders the drawing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Edit drawing reopens the original strokes on the iPad",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "renaming the note keeps the session pinned (path follows)",
+      "ok": true,
+      "detail": "Notes/renamed_note.md"
+    },
+    {
+      "name": "editing updates the same files (rev 2), no duplicates",
+      "ok": true,
+      "detail": "rev 2, files ink_dsdmoxgr3q.json,ink_dsdmoxgr3q.svg"
+    },
+    {
+      "name": "no unplaced drawings after rename",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "deleted anchor: drawing kept and listed as unplaced (never placed elsewhere)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no silent re-insertion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "several drawings in one note, edits around them preserved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "after a crash Obsidian restores the unfinished drawing",
+      "ok": true,
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_drox8ydb4e\",\"n\":2}"
+    },
+    {
+      "name": "the paired iPad reconnects after restart without pairing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no ink lost across the crash (3 strokes committed)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "showcase screenshots saved (real Pencil strokes in a clean note)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "revoked device is disconnected and refused",
+      "ok": true,
+      "detail": "revoked"
+    },
+    {
+      "name": "disabling the plugin closes the server and frees the port",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "re-enabling starts it again",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

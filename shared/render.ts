@@ -1,0 +1,166 @@
+// Stroke geometry shared by the iPad canvas and the SVG exporter, so the
+// exported SVG looks exactly like what was drawn.
+import { getStroke } from "perfect-freehand";
+import type { InkDrawing, Stroke } from "./drawing";
+import { estimateTextBox, type TextLayout } from "./text";
+
+export const GRID_SIZE = 32;
+export const AUTO_INK_LIGHT = "#1f2328"; // auto ink on light backgrounds
+export const AUTO_INK_DARK = "#e6e6e6"; // auto ink on dark backgrounds
+/** Highlighter ink opacity. */
+export const HL_OPACITY = 0.35;
+/** Outline width of shapes relative to the stroke's base width. */
+export const SHAPE_WIDTH = 1.5;
+
+const r = (n: number) => Math.round(n * 100) / 100;
+
+function toPoints(s: Stroke): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i < s.pts.length; i += 3) out.push([s.pts[i], s.pts[i + 1], s.pts[i + 2]]);
+  return out;
+}
+
+/** Filled outline of a pen or highlighter stroke as an SVG path string (also valid input for canvas Path2D). */
+export function strokePath(s: Stroke, complete = true): string {
+  const hl = s.kind === "hl";
+  const outline = getStroke(toPoints(s), {
+    size: s.width * 2,
+    thinning: hl ? 0 : s.pen ? 0.6 : 0.35,
+    smoothing: 0.5,
+    streamline: hl ? 0.5 : 0.35,
+    simulatePressure: !hl && !s.pen,
+    start: { cap: true, taper: 0 },
+    end: { cap: true, taper: 0 },
+    last: complete,
+  });
+  return outlineToPath(outline);
+}
+
+/** Centre line of a shape (straight segments through its points), to be stroked. */
+export function shapePath(s: Stroke): string {
+  const p = s.pts;
+  let d = `M${r(p[0])},${r(p[1])}`;
+  if (p.length === 3) return d + `L${r(p[0] + 0.01)},${r(p[1])}`;
+  for (let i = 3; i < p.length; i += 3) d += `L${r(p[i])},${r(p[i + 1])}`;
+  return d;
+}
+
+function outlineToPath(pts: number[][]): string {
+  const n = pts.length;
+  if (n === 0) return "";
+  if (n < 3) {
+    const [x, y] = pts[0];
+    return `M${r(x)},${r(y)}Z`;
+  }
+  // Quadratic curves through midpoints: smooth outline with few path commands.
+  let d = `M${r(pts[0][0])},${r(pts[0][1])}Q`;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % n];
+    d += `${r(x0)},${r(y0)} ${r((x0 + x1) / 2)},${r((y0 + y1) / 2)} `;
+  }
+  return d.trimEnd() + "Z";
+}
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** Lays out a text stroke with its font; null when the font is unavailable. */
+export type TextRenderer = (s: Stroke) => TextLayout | null;
+
+export function strokesBounds(strokes: Stroke[], text?: TextRenderer): Box | null {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of strokes) {
+    if (s.kind === "text") {
+      const b = text?.(s) ?? estimateTextBox(s);
+      minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
+      continue;
+    }
+    const pad = s.width * (s.kind === "shape" ? SHAPE_WIDTH : 1.5);
+    for (let i = 0; i < s.pts.length; i += 3) {
+      const x = s.pts[i], y = s.pts[i + 1];
+      if (x - pad < minX) minX = x - pad;
+      if (y - pad < minY) minY = y - pad;
+      if (x + pad > maxX) maxX = x + pad;
+      if (y + pad > maxY) maxY = y + pad;
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+export interface SvgOptions {
+  /** CSS px that the full canvas width (doc.width) maps to. */
+  exportWidth: number;
+  /** Shown while a brand-new drawing has no strokes yet. */
+  placeholder?: string;
+  /** Turns text strokes into glyph outlines. Without it text is written as an SVG <text> element. */
+  text?: TextRenderer;
+}
+
+/**
+ * Render a drawing to a standalone SVG. Only numbers and validated colours are
+ * interpolated, so the output cannot carry script or markup from the input.
+ */
+export function renderSvg(doc: InkDrawing, opts: SvgOptions): string {
+  const scale = Math.max(0.05, Math.min(4, opts.exportWidth / Math.max(1, doc.width)));
+  const layouts = new Map<string, TextLayout | null>();
+  const text: TextRenderer = (s) => {
+    if (!layouts.has(s.id)) layouts.set(s.id, opts.text?.(s) ?? null);
+    return layouts.get(s.id)!;
+  };
+  const box = strokesBounds(doc.strokes, text);
+  const head = `<?xml version="1.0" encoding="UTF-8"?>\n<!-- InkBridge drawing ${doc.id} rev ${doc.rev}. Editable source: ${doc.id}.json -->\n`;
+  if (!box) {
+    const label = opts.placeholder ?? "Empty InkBridge drawing";
+    const w = Math.round(opts.exportWidth), h = 96;
+    return head +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+      `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="8" fill="none" stroke="#8b8b8b" stroke-opacity="0.6" stroke-dasharray="6 6"/>` +
+      `<text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" fill="#8b8b8b">${escapeText(label)}</text></svg>\n`;
+  }
+  const m = 12; // margin in world units
+  const vb = { x: Math.floor(box.x - m), y: Math.floor(box.y - m), w: Math.ceil(box.w + 2 * m), h: Math.ceil(box.h + 2 * m) };
+  const out: string[] = [];
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(vb.w * scale)}" height="${Math.ceil(vb.h * scale)}" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}">`,
+    `<style>.a{fill:${AUTO_INK_LIGHT}}.s{stroke:${AUTO_INK_LIGHT}}@media (prefers-color-scheme:dark){.a{fill:${AUTO_INK_DARK}}.s{stroke:${AUTO_INK_DARK}}}</style>`,
+  );
+  if (doc.exportGrid) {
+    out.push(
+      `<defs><pattern id="g" width="${GRID_SIZE}" height="${GRID_SIZE}" patternUnits="userSpaceOnUse">` +
+        `<path d="M${GRID_SIZE} 0H0V${GRID_SIZE}" fill="none" stroke="#8b8b8b" stroke-opacity="0.35" stroke-width="1"/></pattern></defs>`,
+      `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="url(#g)"/>`,
+    );
+  }
+  const fill = (s: Stroke) => (s.color === "auto" ? `class="a"` : `fill="${s.color}"`);
+  for (const s of doc.strokes) {
+    if (s.kind === "shape") {
+      const stroke = s.color === "auto" ? `class="s"` : `stroke="${s.color}"`;
+      out.push(`<path ${stroke} fill="none" stroke-width="${r(s.width * SHAPE_WIDTH)}" stroke-linecap="round" stroke-linejoin="round" d="${shapePath(s)}"/>`);
+    } else if (s.kind === "text") {
+      const t = text(s);
+      if (t) {
+        if (t.d) out.push(`<path ${fill(s)} d="${t.d}"/>`);
+      } else out.push(textElement(s, fill(s)));
+    } else {
+      const d = strokePath(s);
+      if (!d) continue;
+      out.push(s.kind === "hl" ? `<path ${fill(s)} fill-opacity="${HL_OPACITY}" d="${d}"/>` : `<path ${fill(s)} d="${d}"/>`);
+    }
+  }
+  out.push("</svg>");
+  return head + out.join("\n") + "\n";
+}
+
+/** Fallback when the font is unavailable: real text, escaped, one <tspan> per line. */
+function textElement(s: Stroke, fill: string): string {
+  const size = s.size ?? 24;
+  const lines = (s.text ?? "").split("\n");
+  const spans = lines.map((l, i) => `<tspan x="${r(s.pts[0])}" dy="${i === 0 ? 0 : r(size * 1.3)}">${escapeText(l)}</tspan>`).join("");
+  return `<text ${fill} x="${r(s.pts[0])}" y="${r(s.pts[1])}" font-family="Kalam, Caveat, cursive" font-size="${r(size)}" xml:space="preserve">${spans}</text>`;
+}
+
+function escapeText(s: string): string {
+  return s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}

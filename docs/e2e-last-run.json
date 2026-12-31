@@ -1,0 +1,181 @@
+{
+  "at": "2026-12-31T07:30:18.484Z",
+  "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "results": [
+    {
+      "name": "unpaired companion shows the pairing screen",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pairing approved in Obsidian (auto-approve) and creds stored",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawing session pinned to the target note",
+      "ok": true,
+      "detail": "📌 sample_note.md"
+    },
+    {
+      "name": "connection status shows connected",
+      "ok": true,
+      "detail": "PoC vault"
+    },
+    {
+      "name": "7 pen strokes transmitted as batches",
+      "ok": true,
+      "detail": "127 ms to inject ~150 pen events"
+    },
+    {
+      "name": "pen pressure reaches Obsidian",
+      "ok": true,
+      "detail": "pen p=0.6"
+    },
+    {
+      "name": "all strokes acknowledged (nothing pending)",
+      "ok": true,
+      "detail": "seq 7, acked 7"
+    },
+    {
+      "name": "both sides detect the drop (iPad: Offline, Obsidian: disconnected)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "offline strokes kept on the iPad",
+      "ok": true,
+      "detail": "9 strokes, 2 unsynced; banner: \"Offline — 2 changes kept on this iPad, will sync on reconnect\""
+    },
+    {
+      "name": "reconnects by itself and Obsidian gets all 9 strokes",
+      "ok": true,
+      "detail": "\"doc\":\"9 strokes\""
+    },
+    {
+      "name": "Obsidian restores the unfinished drawing on start",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "same session continues after the restart",
+      "ok": true,
+      "detail": "10 strokes"
+    },
+    {
+      "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
+      "ok": true,
+      "detail": "10 strokes in ink_gluqdeqbqy"
+    },
+    {
+      "name": "Finish saves and returns to the idle screen",
+      "ok": true,
+      "detail": "Saved to Obsidian ✓"
+    },
+    {
+      "name": "each drawing has JSON + SVG",
+      "ok": true,
+      "detail": "ink_70n44h2hr4.json, ink_70n44h2hr4.svg, ink_gluqdeqbqy.json, ink_gluqdeqbqy.svg"
+    },
+    {
+      "name": "both embeds are in the note, once each",
+      "ok": true,
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_gluqdeqbqy.svg]]⏎⏎![[InkBridge/ink_70n44h2hr4.svg]]⏎⏎"
+    },
+    {
+      "name": "SVG has paths and no placeholder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reload reconnects without pairing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "edit restores the original strokes",
+      "ok": true,
+      "detail": "✎ Editing in sample_note.md"
+    },
+    {
+      "name": "edit updated the same drawing (rev 2, eraser + new stroke)",
+      "ok": true,
+      "detail": "rev 2, 2 strokes"
+    },
+    {
+      "name": "no duplicate files after editing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "palette opens with 16 colours + custom",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "picking a palette colour sets the pen colour and puts it first in the toolbar",
+      "ok": true,
+      "detail": "[\"#9333ea\",\"auto\",\"#2563eb\",\"#dc2626\"]"
+    },
+    {
+      "name": "thickness slider changes the pen width (0.5 to 24)",
+      "ok": true,
+      "detail": "width 6"
+    },
+    {
+      "name": "highlighter draws its own translucent kind with its own colour and width",
+      "ok": true,
+      "detail": "{\"hl\":[\"#facc15\",12],\"pen\":[\"#9333ea\",6]}"
+    },
+    {
+      "name": "tapping the active shape tool opens the shape picker",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "shape tool draws a clean arrow (5 points)",
+      "ok": true,
+      "detail": "5 points"
+    },
+    {
+      "name": "the Aa tool is offered (Obsidian on Windows can recognise)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "real Windows recognizer reads the handwriting",
+      "ok": true,
+      "detail": "\"hi\""
+    },
+    {
+      "name": "word alternatives are offered as chips",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "handwriting replaced by one text item in the chosen font",
+      "ok": true,
+      "detail": "hi / caveat / size 112; 7 -> 4 strokes"
+    },
+    {
+      "name": "undo brings the handwriting back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tapping a text item with Aa opens it for editing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "toolbar fits every iPad size, portrait and landscape, with no scrolling",
+      "ok": true,
+      "detail": "width:level 744:3 1133:0 810:2 1080:1 820:2 1180:0 834:2 1194:0 1024:1 1366:0"
+    },
+    {
+      "name": "saved SVG: highlighter translucent, arrow as outline, text as glyph outlines (no font needed)",
+      "ok": true,
+      "detail": "4 paths"
+    }
+  ]
+}

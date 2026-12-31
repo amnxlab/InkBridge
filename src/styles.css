@@ -1,0 +1,11 @@
+/* InkBridge — plugin UI */
+.inkbridge-urls { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.inkbridge-urls code { font-size: 1.25em; padding: 6px 10px; border-radius: 6px; user-select: all; }
+.inkbridge-urls code.lan { font-weight: 600; }
+.inkbridge-hint { font-size: var(--font-ui-small); background: var(--background-secondary); padding: 8px 10px; border-radius: 6px; }
+.inkbridge-muted { color: var(--text-muted); font-size: var(--font-ui-small); }
+.inkbridge-invalid { border-color: var(--text-error) !important; }
+.inkbridge-tls .setting-item-description { white-space: normal; }
+.inkbridge-settings .setting-item-description { white-space: pre-line; }
+/* subtle hint that an embed is showing live ink from the iPad */
+img.inkbridge-live { outline: 1px dashed var(--interactive-accent); outline-offset: 4px; border-radius: 2px; }
