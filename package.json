@@ -2,7 +2,7 @@
   "name": "inkbridge",
   "version": "0.2.2",
   "private": true,
-  "description": "Use an iPad and Apple Pencil as a wireless handwriting pad. Drawings appear live at the cursor and are saved as editable SVG.",
+  "description": "Handwrite and sketch in your desktop notes from an iPad with Apple Pencil. Ink appears live at the cursor and is saved as editable SVG. No cloud.",
   "author": "AMNLAB",
   "license": "MIT",
   "homepage": "https://github.com/amnxlab/InkBridge#readme",
