@@ -68,6 +68,7 @@ Setup: install InkBridge in a **test vault first** (e.g. `.test-vault-obsidian`,
 - [ ] B5-6 **Accuracy with real handwriting** (the model has only been measured on synthetic strokes). Write each with the Pencil, circle it with ∑, and note whether the LaTeX was exact, needed a small fix, or was wrong: `x^2+y^2=r^2` ___ · `\frac{a+b}{c}` ___ · `\int_0^1 x\,dx` ___ · `\frac{dy}{dx}` ___ · `\alpha+\beta=\gamma` ___ · `\sqrt{x+1}` ___ · `x_1+x_2` ___ · a 2 × 2 matrix ___ · `V=IR` ___ · `\sum_{n=1}^{N} a_n` ___
 - [ ] B5-7 Correct a misread with the keys and the keyboard; the preview follows. **Replace with equation** puts it where the ink was, about as tall; Undo brings the ink back. **Add to note** adds the `$$` block under the drawing, Obsidian renders it, and the handwriting leaves the drawing (Undo brings it back). A drawing with only that equation adds no picture at Finish.
 - [ ] B5-8 Finish: the equation in the note's SVG looks right in light and dark theme.
+- [ ] B5-9 While drawing, delete the drawing's line from the note in Obsidian: within about a second the iPad shows the amber "Paused" banner and the Pencil draws nothing. Undo in Obsidian: the banner goes and the Pencil draws again. Delete it again and tap Finish: the iPad says the drawing is saved but in no note.
 
 ## C. Obsidian integration (core acceptance scenario)
 - [ ] C1 Open `sample_note.md`, cursor under *Sketch here*, press **Ctrl+Alt+I**.

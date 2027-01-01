@@ -41,6 +41,8 @@ export default class InkBridgePlugin extends Plugin {
   private statusEl!: HTMLElement;
   private lastNote: string | null = null;
   private unloading = false;
+  private anchorTimer = 0;
+  private anchorChecked: string | null = null;
   private recognizer: Recognizer | null = null;
   private recognize = makeRecognizeHandler(() => this.getRecognizer(), (m) => console.warn("InkBridge:", m));
   mathModel!: MathModel;
@@ -81,6 +83,11 @@ export default class InkBridgePlugin extends Plugin {
     this.manager = new SessionManager(this.host, { autosaveMs: this.settings.autosaveSeconds * 1000 });
     this.manager.on((e) => {
       this.host.hintNote = e.session?.note?.path ?? null;
+      // a new or restored session: check once that its embed is in a note
+      if (e.session && e.session.sessionId !== this.anchorChecked) {
+        this.anchorChecked = e.session.sessionId;
+        this.checkAnchorSoon();
+      }
       this.changed();
     });
 
@@ -112,7 +119,12 @@ export default class InkBridgePlugin extends Plugin {
     // Pinned mode: a session follows its note through renames/moves.
     this.registerEvent(this.app.vault.on("rename", (f, oldPath) => {
       if (f instanceof TFile) this.manager.noteRenamed(oldPath, f.path, f.name);
+      this.checkAnchorSoon();
     }));
+    // Guard: if the drawing's embed is deleted from the note while it is open, the iPad pauses.
+    this.registerEvent(this.app.workspace.on("editor-change", () => this.checkAnchorSoon()));
+    this.registerEvent(this.app.vault.on("modify", () => this.checkAnchorSoon()));
+    this.registerEvent(this.app.vault.on("delete", () => this.checkAnchorSoon()));
 
     this.app.workspace.onLayoutReady(async () => {
       const restored = await this.manager.restoreDraft(this.settings.restoreDrafts).catch((e) => {
@@ -129,6 +141,7 @@ export default class InkBridgePlugin extends Plugin {
 
   override onunload(): void {
     this.unloading = true;
+    window.clearTimeout(this.anchorTimer);
     void this.manager.flush().finally(() => this.manager.dispose());
     void this.server?.stop();
     this.server = null;
@@ -197,6 +210,15 @@ export default class InkBridgePlugin extends Plugin {
       notice.hide();
       if (this.mathNotice === notice) this.mathNotice = null;
     }, ok ? 6000 : 15_000);
+  }
+
+  /** After notes stop changing for a moment: is the open drawing still in a note? (A quick cut and paste of the embed does not pause the iPad; a slower one pauses it until the paste.) */
+  private checkAnchorSoon(): void {
+    if (!this.manager.info || this.unloading) return;
+    window.clearTimeout(this.anchorTimer);
+    this.anchorTimer = window.setTimeout(() => {
+      void this.manager.checkAnchor().catch((e) => console.error("InkBridge: anchor check failed", e));
+    }, 1200);
   }
 
   /** "Add to note" from the maths sheet: a display-maths block under the drawing in its note. */

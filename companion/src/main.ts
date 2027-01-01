@@ -211,6 +211,9 @@ function onMessage(m: ServerMessage): void {
     case "DRAWING_OPEN":
       adopt(m.session, true);
       break;
+    case "DRAWING_DETACHED":
+      if (session && m.sessionId === session.sessionId) setPaused(m.detached);
+      break;
     case "SESSION_STATE":
       if (session && m.sessionId === session.sessionId) {
         session.note = m.note;
@@ -237,7 +240,8 @@ function onMessage(m: ServerMessage): void {
         finishNext = false;
         endLocal();
         // a discarded empty drawing explains itself; "cancelled" would sound like lost work
-        toast(m.reason === "cancelled" && m.detail ? m.detail : m.detail && m.reason !== "finished" ? `${msg} — ${m.detail}` : msg);
+        // finished with a detail: saved, but not in a note (it was taken out while drawing)
+        toast(m.reason === "cancelled" && m.detail ? m.detail : m.detail ? `${msg} — ${m.detail}` : msg);
         if (next) requestDrawing();
       }
       break;
@@ -269,6 +273,7 @@ function reconcile(remote: SessionInfo | null): void {
       if (session.seq >= remote.seq) {
         conn.send({ type: "DRAWING_RESUME", sessionId: session.sessionId, seq: session.seq, doc: session.doc });
         session.outbox = [];
+        setPaused(!!remote.detached, false);
         persist();
       } else adopt(remote, false); // Obsidian is ahead (this iPad lost local data)
       return;
@@ -287,7 +292,7 @@ function adopt(info: SessionInfo, announce: boolean): void {
   if (session && session.sessionId !== info.sessionId && session.doc.strokes.length > 0 && session.outbox.length > 0) {
     conn.send({ type: "DRAWING_RESUME", sessionId: session.sessionId, seq: session.seq, doc: session.doc });
   }
-  session = { sessionId: info.sessionId, drawingId: info.drawingId, mode: info.mode, note: info.note, doc: info.doc, seq: info.seq, acked: info.seq, outbox: [] };
+  session = { sessionId: info.sessionId, drawingId: info.drawingId, mode: info.mode, note: info.note, doc: info.doc, seq: info.seq, acked: info.seq, outbox: [], ...(info.detached ? { detached: true } : {}) };
   finishing = false;
   requesting = false;
   closeText();
@@ -295,10 +300,29 @@ function adopt(info: SessionInfo, announce: boolean): void {
   closeLabel();
   persist();
   board.load(session.doc);
-  board.enabled = true;
+  board.enabled = !session.detached;
   conn.send({ type: info.mode === "edit" ? "DRAWING_LOADED" : "DRAWING_STARTED", sessionId: info.sessionId });
   if (announce) toast(info.mode === "edit" ? `Editing drawing in ${info.note?.name ?? "note"}` : `Write now → ${info.note?.name ?? "note"}`);
   renderAll();
+}
+
+/**
+ * Obsidian pauses the drawing when its embed is deleted from the note, and resumes it when the embed is
+ * back (undo). While paused nothing can change the drawing here; Finish keeps it as an unplaced drawing.
+ */
+function setPaused(paused: boolean, say = true): void {
+  if (!session || !!session.detached === paused) return;
+  if (paused) session.detached = true;
+  else delete session.detached;
+  board.enabled = !paused;
+  if (paused) {
+    closeText();
+    math.close();
+    closeLabel();
+  } else sendSnapshot("DRAWING_SAVE"); // anything Obsidian refused while paused reaches it now
+  persist();
+  renderAll();
+  if (say) toast(paused ? "Paused: the drawing was taken out of the note in Obsidian" : "Back in the note — keep drawing");
 }
 
 function endLocal(): void {
@@ -420,8 +444,10 @@ function renderStatus(): void {
   }
   const banner = $("banner");
   const offline = st !== "connected" && st !== "unauthorized";
-  banner.hidden = !(offline && session);
-  banner.textContent = unsynced > 0 ? `Offline — ${unsynced} change${unsynced > 1 ? "s" : ""} kept on this iPad, will sync on reconnect` : "Offline — your ink is kept on this iPad";
+  const paused = !!session?.detached;
+  banner.hidden = !((offline && session) || paused);
+  banner.classList.toggle("paused", paused);
+  banner.textContent = paused ? "Paused — this drawing was taken out of the note in Obsidian. Undo there to keep drawing, or Finish to keep it as an unplaced drawing." : unsynced > 0 ? `Offline — ${unsynced} change${unsynced > 1 ? "s" : ""} kept on this iPad, will sync on reconnect` : "Offline — your ink is kept on this iPad";
   // idle overlay
   const idle = $("idle");
   idle.hidden = !!session || st === "unauthorized";
@@ -490,8 +516,8 @@ function renderTools(): void {
   dot.style.opacity = inkTool() === "hl" ? "0.55" : "1";
   dot.className = st.color === "auto" ? "auto" : "";
   dot.style.background = st.color === "auto" ? "" : st.color;
-  $<HTMLButtonElement>("undo").disabled = !session || !board.canUndo;
-  $<HTMLButtonElement>("redo").disabled = !session || !board.canRedo;
+  $<HTMLButtonElement>("undo").disabled = !session || !!session.detached || !board.canUndo;
+  $<HTMLButtonElement>("redo").disabled = !session || !!session.detached || !board.canRedo;
   $("gridBtn").classList.toggle("on", board.background === "grid");
   $("handBtn").classList.toggle("on", board.fingerDraws);
   $("handBtn").title = board.fingerDraws ? "Fingers draw (tap to make fingers pan/zoom)" : "Fingers pan & zoom (tap to let fingers draw)";
@@ -1276,7 +1302,7 @@ if (prefs.library) library.setOpen(true);
 $<HTMLInputElement>("deviceName").value = "iPad"; // a suggestion; the name can be edited before pairing
 if (session) {
   board.load(session.doc);
-  board.enabled = true; // keep drawing offline; it syncs on reconnect
+  board.enabled = !session.detached; // keep drawing offline (it syncs on reconnect), unless Obsidian paused it
 }
 if (store.creds()) {
   hidePair();

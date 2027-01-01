@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 — 2026-12-31
+
+- Fixed: deleting a drawing's embed from the note while it was open on the iPad left the iPad drawing into nothing. Obsidian now notices within about a second and **pauses the iPad**: a banner says why, the pen, tools, undo and the panels stop changing the drawing, and Obsidian refuses any ink that still arrives. **Undo** in the note (the embed is back) resumes drawing, and the iPad sends over anything that was held back. A quick cut and paste of the embed to move it does not pause.
+- **Finish** while paused keeps the drawing as an unplaced drawing (*Insert unplaced drawing here*), and the iPad now says so instead of only "Saved to Obsidian". An empty new drawing is simply discarded.
+- While paused, the picture file is not written back, so a picture you deleted stays deleted unless you undo.
+
 ## 0.4.2 — 2026-12-31
 
 - **Add to note moves the equation**: once the `$$` block is in the note, the circled handwriting (or the equation being edited) leaves the drawing, so it is not in the note twice. Undo brings it back. Everything else in the drawing stays.

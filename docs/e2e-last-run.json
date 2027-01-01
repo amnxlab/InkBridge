@@ -1,5 +1,5 @@
 {
-  "at": "2027-01-01T05:35:29.312Z",
+  "at": "2027-01-01T06:51:14.016Z",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "results": [
     {
@@ -30,7 +30,7 @@
     {
       "name": "7 pen strokes transmitted as batches",
       "ok": true,
-      "detail": "117 ms to inject ~150 pen events"
+      "detail": "84 ms to inject ~150 pen events"
     },
     {
       "name": "pen pressure reaches Obsidian",
@@ -70,7 +70,7 @@
     {
       "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
       "ok": true,
-      "detail": "10 strokes in ink_blwndlsmr6"
+      "detail": "10 strokes in ink_fwkvpy6qfl"
     },
     {
       "name": "Finish saves and returns to the idle screen",
@@ -80,12 +80,12 @@
     {
       "name": "each drawing has JSON + SVG",
       "ok": true,
-      "detail": "ink_blwndlsmr6.json, ink_blwndlsmr6.svg, ink_kq5917kcb7.json, ink_kq5917kcb7.svg"
+      "detail": "ink_fwkvpy6qfl.json, ink_fwkvpy6qfl.svg, ink_ocvwgky1ww.json, ink_ocvwgky1ww.svg"
     },
     {
       "name": "both embeds are in the note, once each",
       "ok": true,
-      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_blwndlsmr6.svg]]⏎⏎![[InkBridge/ink_kq5917kcb7.svg]]⏎⏎"
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_fwkvpy6qfl.svg]]⏎⏎![[InkBridge/ink_ocvwgky1ww.svg]]⏎⏎"
     },
     {
       "name": "SVG has paths and no placeholder",
@@ -190,7 +190,7 @@
     {
       "name": "New drawing here (on the iPad) starts a drawing in the note Obsidian shows",
       "ok": true,
-      "detail": "{\"id\":\"ink_bz995itl46\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
+      "detail": "{\"id\":\"ink_j2jbne1ar5\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
     },
     {
       "name": "the Type tool and its typing bar are gone",
@@ -298,9 +298,9 @@
       "detail": ""
     },
     {
-      "name": "without the model, ∑ says a one-time download is needed and LaTeX can still be typed",
+      "name": "circling handwriting with ∑ reads it as LaTeX (pix2text-mfr in the server): the fraction's structure",
       "ok": true,
-      "detail": "{\"tex\":\"\",\"status\":\"Obsidian is downloading the maths model now (a one-time download). Circle the equation again in a minute; you can type LaTeX meanwhile.\",\"apply\":false}"
+      "detail": "{\"tex\":\"\\\\frac{a+b}{C}\",\"status\":\"Check the LaTeX. Edits update the drawing.\",\"apply\":true}"
     },
     {
       "name": "the keys insert LaTeX at the caret and the preview typesets it",
@@ -315,7 +315,7 @@
     {
       "name": "Add to note puts a $$ block under this drawing's embed",
       "ok": true,
-      "detail": "[[InkBridge/ink_bz995itl46.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
+      "detail": "[[InkBridge/ink_j2jbne1ar5.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
     },
     {
       "name": "Add to note moves the equation: the circled handwriting leaves the drawing, the rest stays, the sheet closes",
@@ -330,7 +330,7 @@
     {
       "name": "Replace puts the typeset equation where the handwriting was, as tall as it",
       "ok": true,
-      "detail": "{\"tex\":\"I=\\\\frac{V}{R}\",\"size\":40.6,\"h\":84,\"ink\":66,\"strokes\":\"11 -> 4\"}"
+      "detail": "{\"tex\":\"I=\\\\frac{V}{R}\",\"size\":40.4,\"h\":83,\"ink\":66,\"strokes\":\"11 -> 4\"}"
     },
     {
       "name": "tapping the equation picks it",
@@ -345,12 +345,12 @@
     {
       "name": "updating keeps one equation, same place and size",
       "ok": true,
-      "detail": "[[\"I_{R}=\\\\frac{V}{R}\",40.6]]"
+      "detail": "[[\"I_{R}=\\\\frac{V}{R}\",40.4]]"
     },
     {
       "name": "Finish and start the next: saves, then a new drawing is ready",
       "ok": true,
-      "detail": "ink_bz995itl46"
+      "detail": "ink_j2jbne1ar5"
     },
     {
       "name": "saved SVG: the note card in its colour, the equation as a path, no <text> or script",
@@ -395,7 +395,7 @@
     {
       "name": "Wire tool: pin-to-pin wire, routed with right angles, tied to both pins",
       "ok": true,
-      "detail": "{\"from\":{\"id\":\"8xgbotdp0uvt\",\"port\":\"2\"},\"to\":{\"id\":\"bdtwsjwa2bvz\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
+      "detail": "{\"from\":{\"id\":\"r9anx5nwut6n\",\"port\":\"2\"},\"to\":{\"id\":\"wxd09l6chqdt\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
     },
     {
       "name": "moving a part snaps it to the grid and its wires follow",

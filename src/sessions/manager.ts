@@ -25,6 +25,8 @@ interface Session {
   seq: number;
   owner: string | null; // deviceId currently drawing
   dirty: boolean;
+  /** No note embeds the drawing any more (the user deleted it there): ink is refused until it is back. */
+  detached: boolean;
 }
 
 export interface ManagerOptions {
@@ -62,7 +64,7 @@ export class SessionManager {
 
   get info(): SessionInfo | null {
     const s = this.session;
-    return s ? { sessionId: s.sessionId, drawingId: s.drawingId, mode: s.mode, state: s.state, note: s.note, seq: s.seq, doc: s.doc } : null;
+    return s ? { sessionId: s.sessionId, drawingId: s.drawingId, mode: s.mode, state: s.state, note: s.note, seq: s.seq, doc: s.doc, ...(s.detached ? { detached: true } : {}) } : null;
   }
   get active(): boolean {
     return this.session !== null;
@@ -127,6 +129,7 @@ export class SessionManager {
       seq: a.seq ?? 0,
       owner: null,
       dirty: a.state === "recovering",
+      detached: false,
     };
     this.armAutosave();
     this.offerSession();
@@ -156,6 +159,33 @@ export class SessionManager {
 
   handleMessage(c: ClientConn, msg: ClientMessage): Promise<void> {
     return this.run(() => this.dispatch(c, msg));
+  }
+
+  /**
+   * Is the drawing still embedded in a note? Called (debounced) when notes change. If the user deleted
+   * the embed, the iPad is told to stop drawing and new ink is refused, so nothing is drawn into a
+   * drawing that no note shows. Undo in the note brings the embed back, and drawing continues.
+   */
+  checkAnchor(): Promise<void> {
+    return this.run(async () => {
+      const s = this.session;
+      if (!s || s.state === "saving" || s.state === "completed") return;
+      const inNote = (await this.host.notesReferencing(s.drawingId)).length > 0;
+      if (this.session !== s || inNote === !s.detached) return;
+      s.detached = !inNote;
+      this.net?.broadcast({ v: V, type: "DRAWING_DETACHED", sessionId: s.sessionId, detached: s.detached });
+      if (s.detached) this.host.notify("InkBridge: the drawing was taken out of the note, so the iPad is paused. Undo in the note to keep drawing, or finish or cancel it on the iPad.");
+      else {
+        s.dirty = true; // rewrite the picture, which autosave leaves alone while detached
+        await this.autosave();
+      }
+      this.emit();
+    });
+  }
+
+  private refuseDetached(c: ClientConn, s: Session): void {
+    c.send({ v: V, type: "DRAWING_DETACHED", sessionId: s.sessionId, detached: true }); // an iPad that missed it
+    this.err(c, "detached", "This drawing was taken out of the note in Obsidian. Undo there to keep drawing.", s.sessionId);
   }
 
   private err(c: ClientConn, code: string, message: string, sessionId?: string): void {
@@ -199,6 +229,7 @@ export class SessionManager {
         return;
 
       case "STROKE_BATCH":
+        if (s.detached) return this.refuseDetached(c, s);
         s.owner = c.deviceId;
         if (msg.seq <= s.seq) {
           c.send({ v: V, type: "DRAWING_ACK", sessionId: s.sessionId, seq: s.seq }); // duplicate
@@ -224,6 +255,8 @@ export class SessionManager {
       case "DRAWING_SAVE":
       case "DRAWING_RESUME":
       case "DRAWING_FINISH": {
+        // Finishing (kept as an unplaced drawing) and resuming after a reconnect are allowed: no ink is lost.
+        if (msg.type === "DRAWING_SAVE" && s.detached) return this.refuseDetached(c, s);
         if (msg.doc.id !== s.drawingId) {
           this.err(c, "wrong_drawing", "Snapshot does not belong to this session.", s.sessionId);
           return;
@@ -302,7 +335,8 @@ export class SessionManager {
     s.dirty = false;
     try {
       await this.host.saveDraft(this.draftOf(s));
-      await this.host.saveSvg(s.drawingId, this.render(s));
+      // detached: the user deleted it from the note (maybe the file too), so don't write the picture back
+      if (!s.detached) await this.host.saveSvg(s.drawingId, this.render(s));
       this.net?.broadcast({ v: V, type: "DRAWING_SAVED", sessionId: s.sessionId, drawingId: s.drawingId, seq: s.seq, committed: false, rev: s.baseRev });
     } catch (e) {
       s.dirty = true;
@@ -401,6 +435,8 @@ export class SessionManager {
     this.setState("saving");
     let finalId = s.drawingId;
     let rev: number;
+    /** Said to the iPad when the drawing was saved but sits in no note: "Saved to Obsidian" alone would mislead. */
+    let where: string | undefined;
     try {
       const onDisk = await this.host.loadDrawing(s.drawingId);
       const conflict = onDisk !== null && onDisk.rev !== s.baseRev;
@@ -411,6 +447,7 @@ export class SessionManager {
         await this.host.saveDrawing(copy, this.host.renderSvg(copy));
         await this.host.saveSvg(s.drawingId, this.host.renderSvg(onDisk));
         await this.host.addUnplaced(finalId, `conflict with ${s.drawingId}`);
+        where = `saved as a copy (${finalId}), not in a note: in Obsidian, run “Insert unplaced drawing here”`;
         this.host.notify(`InkBridge: ${s.drawingId} changed elsewhere. Your version was saved as ${finalId} — use “Insert unplaced drawing here”.`);
         rev = 1;
       } else {
@@ -420,6 +457,7 @@ export class SessionManager {
         const notes = await this.host.notesReferencing(s.drawingId);
         if (notes.length === 0) {
           await this.host.addUnplaced(s.drawingId, "anchor missing");
+          where = "not in a note: in Obsidian, put the cursor where it belongs and run “Insert unplaced drawing here”";
           this.host.notify(`InkBridge: the drawing's place in the note is gone. It is saved — put the cursor where it belongs and run “Insert unplaced drawing here”.`);
         }
       }
@@ -437,7 +475,7 @@ export class SessionManager {
     await this.host.clearDraft().catch(() => undefined);
     this.net?.broadcast({ v: V, type: "DRAWING_SAVED", sessionId: s.sessionId, drawingId: finalId, seq: s.seq, committed: true, rev });
     this.setState("completed");
-    this.net?.broadcast({ v: V, type: "DRAWING_ENDED", sessionId: s.sessionId, reason: "finished" });
+    this.net?.broadcast({ v: V, type: "DRAWING_ENDED", sessionId: s.sessionId, reason: "finished", ...(where ? { detail: where } : {}) });
     this.end();
   }
 

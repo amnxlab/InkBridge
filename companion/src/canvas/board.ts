@@ -604,6 +604,11 @@ export class Board {
   }
 
   private commit(ops: StrokeOp[], inverse: StrokeOp[], alreadyApplied = false): void {
+    // Disabled (no drawing, or paused because Obsidian took it out of the note): nothing changes.
+    if (!this.enabled) {
+      if (alreadyApplied) this.applyInternal(inverse);
+      return;
+    }
     if (!alreadyApplied) this.applyInternal(ops);
     this.undoStack.push({ ops, inverse });
     if (this.undoStack.length > 300) this.undoStack.shift();
@@ -613,6 +618,7 @@ export class Board {
   }
 
   undo(): void {
+    if (!this.enabled) return;
     const it = this.undoStack.pop();
     if (!it) return;
     this.applyInternal(it.inverse);
@@ -622,6 +628,7 @@ export class Board {
   }
 
   redo(): void {
+    if (!this.enabled) return;
     const it = this.redoStack.pop();
     if (!it) return;
     this.applyInternal(it.ops);

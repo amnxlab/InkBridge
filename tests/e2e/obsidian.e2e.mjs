@@ -399,9 +399,24 @@ try {
   const s2 = await ipad.next("DRAWING_START");
   const id2 = s2.session.drawingId;
   await sleep(300);
-  await page.js(`(() => { const e = app.workspace.activeEditor.editor; const ls = e.getValue().split("\\n"); const i = ls.findIndex(l => l.includes("${id2}.svg")); e.replaceRange("", { line: i, ch: 0 }, { line: i + 1, ch: 0 }); })()`);
+  const dropEmbed = () => page.js(`(() => { const e = app.workspace.activeEditor.editor; const ls = e.getValue().split("\\n"); const i = ls.findIndex(l => l.includes("${id2}.svg")); e.replaceRange("", { line: i, ch: 0 }, { line: i + 1, ch: 0 }); })()`);
+  ipad.send({ type: "DRAWING_STARTED", sessionId: s2.session.sessionId });
+  await dropEmbed();
+  const paused = await ipad.next("DRAWING_DETACHED", 6000).catch(() => null);
+  ipad.send({ type: "STROKE_BATCH", sessionId: s2.session.sessionId, seq: 1, ops: [{ op: "add", strokes: [stroke(seg(10, 10, 90, 30))] }] });
+  const refused = await ipad.next("SESSION_ERROR").catch(() => null);
+  await ipad.next("DRAWING_DETACHED").catch(() => null); // said again with the refusal
+  check("embed deleted in the note while drawing: the iPad is paused and its ink refused", paused?.detached === true && refused?.code === "detached" && (await ib("ib.manager.info.doc.strokes.length")) === 0, JSON.stringify({ paused, refused: refused?.code }));
+  await page.js(`app.workspace.activeEditor.editor.undo()`);
+  const resumed = await ipad.next("DRAWING_DETACHED", 6000).catch(() => null);
+  check("undo in the note brings the embed back and the iPad resumes", resumed?.detached === false && (await page.js(`app.workspace.activeEditor.editor.getValue()`)).includes(`${id2}.svg`), JSON.stringify(resumed));
+  await dropEmbed();
+  await ipad.next("DRAWING_DETACHED", 6000).catch(() => null);
+  ipad.inbox = ipad.inbox.filter((m) => m.type !== "DRAWING_ENDED");
   ipad.send({ type: "DRAWING_FINISH", sessionId: s2.session.sessionId, seq: 1, doc: { ...s2.session.doc, strokes: [stroke(seg(10, 10, 200, 60))] } });
   await ipad.next("DRAWING_SAVED");
+  const endedUnplaced = await ipad.next("DRAWING_ENDED").catch(() => null);
+  check("finished while out of the note: the iPad is told it is saved but in no note", /not in a note/.test(endedUnplaced?.detail ?? ""), endedUnplaced?.detail);
   check("deleted anchor: drawing kept and listed as unplaced (never placed elsewhere)", (await ib("ib.settings.unplaced.map(u => u.id).join()")) === id2 && existsSync(path.join(DRAW_DIR, id2 + ".json")));
   const t2 = await page.js(`app.workspace.activeEditor.editor.getValue()`);
   check("no silent re-insertion", !t2.includes(id2));

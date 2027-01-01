@@ -1,5 +1,5 @@
 {
-  "at": "2027-01-01T05:32:20.221Z",
+  "at": "2027-01-01T06:52:18.225Z",
   "obsidian": "1.16.2 (installer)",
   "results": [
     {
@@ -40,12 +40,12 @@
     {
       "name": "Ctrl+Alt+I starts a drawing pinned to the note",
       "ok": true,
-      "detail": "ink_5edyf3tty2"
+      "detail": "ink_foeqov1ro3"
     },
     {
       "name": "embed inserted on its own line right under the cursor line",
       "ok": true,
-      "detail": "[\"Drawings go below this line.\",\"![[ink_5edyf3tty2.svg]]\",\"\"]"
+      "detail": "[\"Drawings go below this line.\",\"![[ink_foeqov1ro3.svg]]\",\"\"]"
     },
     {
       "name": "placeholder SVG exists before any ink",
@@ -120,7 +120,7 @@
     {
       "name": "editing updates the same files (rev 2), no duplicates",
       "ok": true,
-      "detail": "rev 2, files ink_5edyf3tty2.json,ink_5edyf3tty2.svg"
+      "detail": "rev 2, files ink_foeqov1ro3.json,ink_foeqov1ro3.svg"
     },
     {
       "name": "no unplaced drawings after rename",
@@ -145,7 +145,7 @@
     {
       "name": "…and clicking it opens that drawing on the iPad with its strokes",
       "ok": true,
-      "detail": "ink_5edyf3tty2, 7 strokes"
+      "detail": "ink_foeqov1ro3, 7 strokes"
     },
     {
       "name": "while a drawing is open on the iPad, hovering it shows no button",
@@ -160,12 +160,27 @@
     {
       "name": "a renamed picture is found by its flag; after asking, it gets its name back and opens on the iPad",
       "ok": true,
-      "detail": "This picture is InkBridge drawing ink_5edyf3tty2, renamed to “my circuit.svg”. InkBridge k"
+      "detail": "This picture is InkBridge drawing ink_foeqov1ro3, renamed to “my circuit.svg”. InkBridge k"
     },
     {
       "name": "files unchanged by opening and cancelling (still rev 2, no duplicates)",
       "ok": true,
-      "detail": "ink_5edyf3tty2.json,ink_5edyf3tty2.svg"
+      "detail": "ink_foeqov1ro3.json,ink_foeqov1ro3.svg"
+    },
+    {
+      "name": "embed deleted in the note while drawing: the iPad is paused and its ink refused",
+      "ok": true,
+      "detail": "{\"paused\":{\"v\":1,\"type\":\"DRAWING_DETACHED\",\"sessionId\":\"ses_rgn2vjmwna4lvcly\",\"detached\":true},\"refused\":\"detached\"}"
+    },
+    {
+      "name": "undo in the note brings the embed back and the iPad resumes",
+      "ok": true,
+      "detail": "{\"v\":1,\"type\":\"DRAWING_DETACHED\",\"sessionId\":\"ses_rgn2vjmwna4lvcly\",\"detached\":false}"
+    },
+    {
+      "name": "finished while out of the note: the iPad is told it is saved but in no note",
+      "ok": true,
+      "detail": "not in a note: in Obsidian, put the cursor where it belongs and run “Insert unplaced drawing here”"
     },
     {
       "name": "deleted anchor: drawing kept and listed as unplaced (never placed elsewhere)",
@@ -185,7 +200,7 @@
     {
       "name": "after a crash Obsidian restores the unfinished drawing",
       "ok": true,
-      "detail": "{\"state\":\"recovering\",\"id\":\"ink_qfa96e3xj0\",\"n\":2}"
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_ns7883mq0b\",\"n\":2}"
     },
     {
       "name": "the paired iPad reconnects after restart without pairing",
@@ -220,7 +235,7 @@
     {
       "name": "New drawing on the iPad: Obsidian starts one at the cursor of the open note",
       "ok": true,
-      "detail": "ink_7mf1jl8l0u"
+      "detail": "ink_t39nkmgknf"
     },
     {
       "name": "a second request while ink is open is refused, nothing lost",
@@ -230,7 +245,7 @@
     {
       "name": "Obsidian typesets LaTeX in its maths worker (no model needed)",
       "ok": true,
-      "detail": "11130 chars, 6.39 × 2.31 em, 97 ms incl. worker start"
+      "detail": "11130 chars, 6.39 × 2.31 em, 92 ms incl. worker start"
     },
     {
       "name": "bad LaTeX comes back as a readable error",
@@ -240,7 +255,7 @@
     {
       "name": "the download completes; every file verified (size + SHA-256), nothing half-written",
       "ok": true,
-      "detail": "134 MB, ready 37 s after launch; null"
+      "detail": "134 MB, ready 43 s after launch; null"
     },
     {
       "name": "typing LaTeX still typesets while the model downloads (progress events don't stop the worker)",
@@ -270,12 +285,12 @@
     {
       "name": "handwriting is read as LaTeX inside Obsidian (worker + pix2text-mfr), then typeset",
       "ok": true,
-      "detail": "\"\\\\frac{d y}{d x}\" in 2031 ms (loads the model)"
+      "detail": "\"\\\\frac{d y}{d x}\" in 1979 ms (loads the model)"
     },
     {
       "name": "a second equation is quicker (the model stays loaded)",
       "ok": true,
-      "detail": "\"x^{2}+y^{2}=r^{2}\" in 1864 ms"
+      "detail": "\"x^{2}+y^{2}=r^{2}\" in 1832 ms"
     },
     {
       "name": "Add to note puts the LaTeX as a $$ block right under the drawing (in the open editor, before it is saved)",
@@ -285,7 +300,7 @@
     {
       "name": "Finish with nothing left in the drawing: no picture in the note, the $$ block stays where it was",
       "ok": true,
-      "detail": "{\"v\":1,\"type\":\"DRAWING_ENDED\",\"sessionId\":\"ses_indhitla2b8ikepo\",\"reason\":\"cancelled\",\"detail\":\"Nothing was left in the drawing, so no picture was added.\"} files=0; \"wo\\n\\n### Questions\\n\\n### Further reading\\n\\n$$\\n\\\\frac{d y}{d x}\\n$$\\n\""
+      "detail": "{\"v\":1,\"type\":\"DRAWING_ENDED\",\"sessionId\":\"ses_99mzrr6rzc2a7r6p\",\"reason\":\"cancelled\",\"detail\":\"Nothing was left in the drawing, so no picture was added.\"} files=0; \"wo\\n\\n### Questions\\n\\n### Further reading\\n\\n$$\\n\\\\frac{d y}{d x}\\n$$\\n\""
     },
     {
       "name": "revoked device is disconnected and refused",

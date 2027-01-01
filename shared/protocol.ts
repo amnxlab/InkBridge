@@ -68,6 +68,8 @@ export interface SessionInfo {
   /** Last stroke batch the server applied. The client continues from here. */
   seq: number;
   doc: InkDrawing;
+  /** The drawing's embed is in no note (it was deleted there): the iPad must not draw until it is back. */
+  detached?: boolean;
 }
 
 // ---------- HTTP pairing (pre-auth) ----------
@@ -121,6 +123,8 @@ export type ServerMessage =
   | { v: number; type: "DRAWING_RESYNC"; sessionId: string; seq: number }
   | { v: number; type: "DRAWING_SAVED"; sessionId: string; drawingId: string; seq: number; committed: boolean; rev: number }
   | { v: number; type: "DRAWING_ENDED"; sessionId: string; reason: "finished" | "cancelled" | "recovered" | "superseded"; detail?: string }
+  /** The drawing's embed left every note (detached: true) or came back (false). Ink is refused while detached. */
+  | { v: number; type: "DRAWING_DETACHED"; sessionId: string; detached: boolean }
   | { v: number; type: "SESSION_STATE"; sessionId: string; state: SessionState; note: NoteInfo | null }
   | { v: number; type: "SESSION_ERROR"; code: string; message: string; sessionId?: string }
   | { v: number; type: "DEVICE_REVOKED" }

@@ -411,6 +411,59 @@ describe("drawing sessions", () => {
     expect(s.manager.active).toBe(false);
   });
 
+  it("pauses the iPad when the drawing's embed is deleted from the note, refuses ink until it is back, and says where a finished drawing went", async () => {
+    const s = await stack();
+    const dev = await pairDevice(s);
+    const c = await client(s, dev);
+    const doc = await prepareNewDrawing(s, "n.md");
+    await s.manager.startNew(doc, { name: "n.md", path: "n.md" });
+    const sid = (await c.next("DRAWING_START")).session.sessionId;
+    c.send({ type: "DRAWING_STARTED", sessionId: sid });
+    c.send({ type: "STROKE_BATCH", sessionId: sid, seq: 1, ops: [{ op: "add", strokes: [stroke()] }] });
+    await c.next("DRAWING_ACK");
+    await s.manager.checkAnchor();
+    expect(c.inbox.some((m) => m.type === "DRAWING_DETACHED")).toBe(false); // still in the note: nothing said
+
+    // the user deletes the embed line in the note
+    const notePath = path.join(s.root, "n.md");
+    const withEmbed = await fs.readFile(notePath, "utf8");
+    await fs.writeFile(notePath, withEmbed.split("\n").filter((l) => !l.includes(doc.id)).join("\n"));
+    await fs.rm(path.join(s.root, "InkBridge", doc.id + ".svg")); // and the picture
+    await s.manager.checkAnchor();
+    expect((await c.next("DRAWING_DETACHED")).detached).toBe(true);
+    expect(s.manager.info!.detached).toBe(true);
+
+    // ink is refused (and the iPad is told again), nothing is applied, the picture is not written back
+    c.send({ type: "STROKE_BATCH", sessionId: sid, seq: 2, ops: [{ op: "add", strokes: [stroke(40, 40)] }] });
+    expect((await c.next("SESSION_ERROR")).code).toBe("detached");
+    expect((await c.next("DRAWING_DETACHED")).detached).toBe(true);
+    c.send({ type: "DRAWING_SAVE", sessionId: sid, seq: 2, doc: { ...s.manager.info!.doc, strokes: [stroke(), stroke(40, 40)] } });
+    expect((await c.next("SESSION_ERROR")).code).toBe("detached");
+    expect((await c.next("DRAWING_DETACHED")).detached).toBe(true);
+    expect(s.manager.info!.doc.strokes).toHaveLength(1);
+    await s.manager.flush();
+    expect(await s.host.findFile(doc.id + ".svg")).toBeNull();
+
+    // undo in the note: the embed is back, the iPad resumes and its snapshot is taken
+    await fs.writeFile(notePath, withEmbed);
+    await s.manager.checkAnchor();
+    expect((await c.next("DRAWING_DETACHED")).detached).toBe(false);
+    expect(await s.host.findFile(doc.id + ".svg")).not.toBeNull(); // the picture is written again
+    c.send({ type: "DRAWING_SAVE", sessionId: sid, seq: 2, doc: { ...s.manager.info!.doc, strokes: [...s.manager.info!.doc.strokes, stroke(40, 40)] } });
+    await c.next("DRAWING_ACK");
+    expect(s.manager.info!.doc.strokes).toHaveLength(2);
+
+    // taken out again and finished anyway: saved, listed as unplaced, and the iPad is told it is in no note
+    await fs.writeFile(notePath, withEmbed.split("\n").filter((l) => !l.includes(doc.id)).join("\n"));
+    await s.manager.checkAnchor();
+    await c.next("DRAWING_DETACHED");
+    c.send({ type: "DRAWING_FINISH", sessionId: sid, seq: 2, doc: s.manager.info!.doc });
+    const ended = await c.next("DRAWING_ENDED");
+    expect(ended.reason).toBe("finished");
+    expect(ended.detail).toMatch(/not in a note/);
+    expect(s.host.unplaced.map((u) => u.id)).toContain(doc.id);
+  });
+
   it("follows a note rename and handles several drawings in one note", async () => {
     const s = await stack();
     const dev = await pairDevice(s);

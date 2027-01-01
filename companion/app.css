@@ -78,7 +78,10 @@ button { font: inherit; touch-action: manipulation; }
 .banner {
   position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--bar-h) + env(safe-area-inset-top) + 10px);
   background: rgba(229,72,77,.92); color: #fff; padding: 7px 14px; border-radius: 99px; font-size: 13px; z-index: 11; pointer-events: none;
+  width: max-content; max-width: calc(100vw - 24px); text-align: center;
 }
+/* Obsidian paused the drawing (its embed was deleted from the note): a notice, not an error. */
+.banner.paused { background: rgba(176,112,16,.96); border-radius: 12px; max-width: min(560px, calc(100vw - 24px)); line-height: 1.4; }
 .saved {
   position: fixed; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--muted);
   opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 11;

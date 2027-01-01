@@ -16,6 +16,8 @@ export interface LocalSession {
   /** Last sequence number Obsidian acknowledged. */
   acked: number;
   outbox: { seq: number; ops: StrokeOp[] }[];
+  /** Obsidian paused this drawing: its embed was deleted from the note. No drawing until it is back. */
+  detached?: boolean;
 }
 
 export type Tool = "pen" | "hl" | "eraser" | "shape" | "text" | "math" | "select" | "wire";
