@@ -1,10 +1,17 @@
-import { applyOps, cleanText, DEFAULT_FONT, FONT_IDS, isFontId, type FontId, type InkDrawing, type Stroke, type StrokeOp } from "../../shared/drawing";
+import { applyOps, cleanLabel, DEFAULT_FONT, FONT_IDS, isFontId, NOTE_COLOR_IDS, type FontId, type InkDrawing, type NoteColor, type Stroke, type StrokeOp } from "../../shared/drawing";
 import type { DrawingDefaults, NoteInfo, RecognizedLine, ServerMessage, SessionInfo } from "../../shared/protocol";
 import { FONTS } from "../../shared/fonts";
-import { Board, type Selection } from "./canvas/board";
+import { NOTE_COLORS } from "../../shared/render";
+import { getSymbol } from "../../shared/symbols";
+import { getTemplate, instantiate } from "../../shared/symbols/templates";
+import { nextDesignator } from "../../shared/symbols/wiring";
+import { Board, type Placing, type Selection } from "./canvas/board";
+import { MathSheet } from "./ui/math-sheet";
 import { Connection, pollPairing, requestPairing, type ConnState } from "./connection/client";
-import { randomToken, store, type InkTool, type LocalSession, type Prefs, type ShapeKind, type Tool, type ToolStyle } from "./connection/store";
+import { randomToken, store, TOOLS, type InkTool, type LocalSession, type Prefs, type ShapeKind, type Tool, type ToolStyle } from "./connection/store";
 import { ensureFont, preloadFonts } from "./fonts";
+import { mostCommonColor, recognitionStrokes } from "./ui/ink";
+import { Library, type Shelf } from "./ui/library";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +32,7 @@ let session: LocalSession | null = store.session();
 let followNote: NoteInfo | null = null;
 let vaultName = "";
 let canRecognize = false;
+let canMath = false;
 const firstRun = store.prefs() === null;
 let finishing = false;
 /** "Finish and start the next drawing": ask for a new one once Obsidian confirms the save. */
@@ -40,8 +48,10 @@ const prefs: Prefs = {
   shape: saved?.shape ?? "line",
   font: isFontId(saved?.font) ? saved.font : DEFAULT_FONT,
 };
-if (!saved?.styles && saved) prefs.styles!.pen = { color: saved.color, width: saved.width }; // older prefs
-if (prefs.tool === "text") prefs.tool = "pen"; // the text tool needs Obsidian's answer first
+if (!saved?.styles && saved) prefs.styles!.pen = { color: prefs.color, width: prefs.width }; // older prefs (defaults where they had none)
+// The text and maths tools need Obsidian's answer first; "type" was a tool in 0.3.
+if (prefs.tool === "text" || prefs.tool === "math") prefs.tool = "pen";
+if (!TOOLS.includes(prefs.tool)) prefs.tool = "select";
 const style = (t: InkTool): ToolStyle => prefs.styles![t] ?? DEFAULT_STYLES[t];
 
 // ---------- board ----------
@@ -49,18 +59,128 @@ const board = new Board($("board"), {
   onOp: (ops) => localOp(ops),
   onHistory: () => renderTools(),
   onPenSeen: () => renderTools(),
-  onSelect: (sel) => onSelect(sel),
-  onTapText: (s) => (board.tool !== "type" ? openTextEdit(s) : typing ? commitType() : openType(s.pts[0], s.pts[1], s)),
-  onTypeAt: (x, y) => (typing ? commitType() : openType(x, y)),
+  onSelect: (sel) => (board.tool === "math" ? math.circled(sel) : onSelect(sel)),
+  onTapItem: (s) => (s.kind === "math" ? math.edit(s) : openTextEdit(s)),
+  onEdit: (s) => editItem(s),
   onPick: () => renderSelBar(),
+  onPlace: (x, y, what) => place(x, y, what),
+  ghostOf: (x, y, what) => ("template" in what ? templateStrokes(what.template, x, y) ?? [] : []),
 });
-Object.assign(board, { fingerDraws: prefs.fingerDraws, background: prefs.background, shape: prefs.shape });
+Object.assign(board, { fingerDraws: prefs.fingerDraws, background: prefs.background, shape: prefs.shape, wireArrow: prefs.wireArrow ?? 0 });
+
+// ---------- symbol library ----------
+const SHELVES: Shelf[] = ["recent", "templates", "analog", "digital", "embedded", "electrical", "power", "network", "system"];
+const library = new Library({
+  board,
+  state: {
+    shelf: (SHELVES as string[]).includes(prefs.libShelf ?? "") ? (prefs.libShelf as Shelf) : "analog",
+    std: prefs.libStd === "IEC" || prefs.libStd === "ANSI" ? prefs.libStd : "",
+    recent: (prefs.recentSymbols ?? []).filter((id) => !!getSymbol(id)),
+  },
+  onChange: () => savePrefs(),
+  onArm: (what, name) => {
+    if (what) {
+      if (textEdit) closeText();
+      math.close();
+      toast(`Tap the page to place: ${name}`);
+    }
+  },
+});
+
+// ---------- maths (∑ tool) ----------
+const math = new MathSheet({
+  board,
+  send: (m) => conn.send(m),
+  connected: () => conn.state === "connected",
+  session: () => session,
+  toast: (t, e) => toast(t, e),
+  copy: (text) => copyText(text),
+  closeOthers: () => {
+    closePops();
+    if (textEdit) closeText();
+    if (labelling) closeLabel();
+  },
+});
+
+/** Copy text: the system clipboard where the page may use it, else select it to copy by hand. */
+function copyText(text: string): void {
+  if (window.isSecureContext && navigator.clipboard) {
+    void navigator.clipboard.writeText(text).then(() => toast("LaTeX copied"), () => selectForCopy());
+    return;
+  }
+  selectForCopy();
+}
+function selectForCopy(): void {
+  const el = $<HTMLTextAreaElement>("mathInput");
+  el.focus();
+  el.select();
+  toast("LaTeX selected — tap Copy");
+}
+
+/** Symbols and wires take the shape tool's colour and thickness. */
+const partStyle = () => ({ color: style("shape").color as Stroke["color"], width: style("shape").width });
+
+function templateStrokes(id: string, x: number, y: number): Stroke[] | null {
+  const t = getTemplate(id);
+  return t ? instantiate(t, x, y, { id: () => randomToken(12), now: Date.now(), ...partStyle() }) : null;
+}
+
+/**
+ * Template designators that are already used in the drawing move on to the next free number.
+ * Every part with the same designator (a relay coil and its contacts) keeps sharing the new one.
+ */
+function renumber(added: Stroke[], existing: Stroke[]): void {
+  const used = new Set(existing.filter((s) => s.kind === "symbol" && s.label).map((s) => s.label!));
+  // Numbers the template itself uses count as taken too, so a moved part never lands on one of them.
+  const pool = [...existing, ...added];
+  const map = new Map<string, string>();
+  for (const s of added) {
+    const old = s.kind === "symbol" ? s.label : undefined;
+    const m = old ? /^([A-Z]+)\d+$/.exec(old) : null;
+    if (!old || !m) continue;
+    let next = map.get(old);
+    if (!next) {
+      next = used.has(old) ? nextDesignator(m[1], pool) : old;
+      map.set(old, next);
+    }
+    s.label = next;
+  }
+}
+
+/** A library symbol or template was put down on the page. */
+function place(x: number, y: number, what: Placing): void {
+  library.disarm();
+  board.placing = null;
+  hideToast(); // "Tap the page to place…" is done
+  if (!session) return;
+  if ("note" in what) {
+    openNoteNew(x, y, what.note);
+    return;
+  }
+  const existing = session.doc.strokes;
+  let add: Stroke[];
+  if ("sym" in what) {
+    const def = getSymbol(what.sym);
+    if (!def) return;
+    const s: Stroke = { id: randomToken(12), t: Date.now(), pen: false, kind: "symbol", sym: def.id, pts: [x, y, 0], ...partStyle() };
+    if (def.prefix) s.label = nextDesignator(def.prefix, existing);
+    add = [s];
+    library.remember(def.id);
+  } else {
+    add = templateStrokes(what.template, x, y) ?? [];
+    renumber(add, existing);
+  }
+  if (!add.length) return;
+  selectTool("select");
+  board.add(add);
+  board.pickIds(add.map((s) => s.id));
+  toast("sym" in what ? "Placed. Rotate, flip or label it from the bar at the top; drag to move." : "Template placed — every part can be moved and edited.");
+}
 
 // ---------- connection ----------
-const conn = new Connection(() => store.creds(), {
-  state: (s, detail) => onConnState(s, detail),
-  message: (m) => onMessage(m),
-});
+const events = { state: (s: ConnState, detail?: string) => onConnState(s, detail), message: (m: ServerMessage) => onMessage(m) };
+// In Obsidian's own drawing view the plugin is the window around the page; on the iPad it is a server.
+const conn = new Connection(() => store.creds(), events);
 
 function onConnState(s: ConnState, detail?: string): void {
   if (s === "unauthorized") {
@@ -76,7 +196,8 @@ function onMessage(m: ServerMessage): void {
       vaultName = m.vault;
       followNote = m.note;
       canRecognize = !!m.features?.recognize;
-      if (!canRecognize && board.tool === "text") selectTool("pen", false);
+      canMath = !!m.features?.math;
+      if ((!canRecognize && board.tool === "text") || (!canMath && board.tool === "math")) selectTool("pen", false);
       if (firstRun && !saved) applyDefaults(m.defaults);
       hidePair();
       reconcile(m.session);
@@ -128,6 +249,10 @@ function onMessage(m: ServerMessage): void {
     case "RECOGNIZED":
       onRecognized(m);
       break;
+    case "MATH":
+    case "MATH_INSERTED":
+      math.onMessage(m);
+      break;
     case "DEVICE_REVOKED":
       break;
   }
@@ -164,7 +289,8 @@ function adopt(info: SessionInfo, announce: boolean): void {
   finishing = false;
   requesting = false;
   closeText();
-  closeType();
+  math.close();
+  closeLabel();
   persist();
   board.load(session.doc);
   board.enabled = true;
@@ -177,7 +303,8 @@ function endLocal(): void {
   session = null;
   finishing = false;
   closeText();
-  closeType();
+  math.close();
+  closeLabel();
   store.setSession(null);
   board.load(emptyDoc());
   board.enabled = false;
@@ -227,33 +354,32 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 
 // ---------- tools ----------
 function selectTool(t: Tool, save = true): void {
-  if (t === "text" && !canRecognize) t = "pen";
-  if (board.tool === "text" && t !== "text") closeText();
-  if (t !== "type") commitType();
+  if ((t === "text" && !canRecognize) || (t === "math" && !canMath)) t = "pen";
+  if (board.tool === "text" && t !== "text" && textEdit && !textEdit.editing) closeText();
+  if (board.tool === "math" && t !== "math") math.close();
   if (t !== "select") board.clearPick();
+  if (board.placing) library.disarm();
   board.tool = t;
   if (isInkTool(t)) Object.assign(board, style(t));
+  else if (t === "wire") Object.assign(board, style("shape"));
+  board.updateCursor();
   if (save) savePrefs();
   else renderTools();
 }
 
 /** The ink tool whose colour/width the palette and size controls change. */
 function inkTool(): InkTool {
-  return isInkTool(board.tool) ? board.tool : "pen";
+  return isInkTool(board.tool) ? board.tool : board.tool === "wire" ? "shape" : "pen";
 }
 
-/** Select and type keep their tool when a colour or size is picked; the others switch to the pen. */
-const keepsTool = (t: Tool) => t === "select" || t === "type";
+/** Select and wire keep their tool when a colour or size is picked; the others switch to the pen. */
+const keepsTool = (t: Tool) => t === "select" || t === "wire";
 
 function setColor(c: string): void {
   const t = inkTool();
   prefs.styles![t] = { ...style(t), color: c };
   prefs.recent = [c, ...(prefs.recent ?? []).filter((x) => x !== c)].slice(0, 4);
   if (board.tool === "select" && board.pickedStrokes.length) board.recolorPicked(c);
-  if (typing) {
-    typing.color = c as Stroke["color"];
-    styleType();
-  }
   if (!isInkTool(board.tool) && !keepsTool(board.tool)) board.tool = t;
   Object.assign(board, style(t));
   savePrefs();
@@ -313,6 +439,20 @@ function requestDrawing(): void {
   window.setTimeout(() => { if (requesting) { requesting = false; renderStatus(); } }, 10000);
 }
 
+/** Sticky-note paper swatch. */
+function paperSwatch(id: NoteColor): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.className = "swatch paper";
+  b.dataset.paper = id;
+  b.title = `${NOTE_COLORS[id].name} note`;
+  b.setAttribute("aria-label", b.title);
+  const i = document.createElement("i");
+  i.style.background = NOTE_COLORS[id].fill;
+  i.style.borderColor = NOTE_COLORS[id].edge;
+  b.append(i);
+  return b;
+}
+
 /** Colour swatch button. Built with the DOM: the page's CSP rejects inline style attributes. */
 function swatch(c: string, data: Record<string, string>, label: string): HTMLButtonElement {
   const b = document.createElement("button");
@@ -330,6 +470,7 @@ function swatch(c: string, data: Record<string, string>, label: string): HTMLBut
 function renderTools(): void {
   for (const b of document.querySelectorAll<HTMLElement>("[data-tool]")) b.classList.toggle("on", b.dataset.tool === board.tool);
   $("textTool").hidden = !canRecognize;
+  $("mathTool").hidden = !canMath;
   $("shapeIcon").replaceChildren(...shapeIconParts(board.shape));
   const st = style(inkTool());
   // recent colours (the colour values are our own palette/hex strings, validated below)
@@ -355,6 +496,8 @@ function renderTools(): void {
   fin.disabled = !session || finishing;
   fin.textContent = finishing ? "Saving…" : "Finish";
   $("exportGrid").classList.toggle("on", !!session?.doc.exportGrid);
+  $("libBtn").classList.toggle("on", library.open);
+  for (const b of document.querySelectorAll<HTMLElement>("[data-arrow]")) b.classList.toggle("on", Number(b.dataset.arrow) === board.wireArrow);
   $("zoomLabel").textContent = Math.round(board.zoom * 100) + "%";
   if (!$("sizePop").hidden) renderSizePop();
   renderSelBar();
@@ -371,7 +514,7 @@ function fitBar(force = false): void {
   const tools = bar.querySelector<HTMLElement>(".tools");
   if (!tools) return;
   // Only what can change the bar's width; renderTools runs on every stroke and must stay cheap.
-  const key = [innerWidth, $("textTool").hidden, $("recent").dataset.list ?? "", $("finish").textContent].join("|");
+  const key = [innerWidth, library.open, $("textTool").hidden, $("mathTool").hidden, $("recent").dataset.list ?? "", $("finish").textContent].join("|");
   if (!force && key === fitKey) return;
   fitKey = key;
   bar.classList.remove("overflow");
@@ -401,6 +544,10 @@ function toast(text: string, error = false): void {
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.className = "toast"), error ? 6000 : 2600);
 }
+function hideToast(): void {
+  window.clearTimeout(toastTimer);
+  $("toast").className = "toast";
+}
 let savedTimer = 0;
 function flashSaved(text: string): void {
   const s = $("saved");
@@ -420,13 +567,17 @@ function applyDefaults(d: DrawingDefaults): void {
 
 function savePrefs(): void {
   const st = style(inkTool());
-  Object.assign(prefs, { tool: board.tool, color: st.color, width: st.width, fingerDraws: board.fingerDraws, background: board.background, shape: board.shape });
+  const lib = library.opts.state;
+  Object.assign(prefs, {
+    tool: board.tool, color: st.color, width: st.width, fingerDraws: board.fingerDraws, background: board.background, shape: board.shape,
+    wireArrow: board.wireArrow, library: library.open, libShelf: lib.shelf, libStd: lib.std, recentSymbols: lib.recent,
+  });
   store.setPrefs(prefs);
   renderTools();
 }
 
 // ---------- popovers ----------
-const POPS = ["palettePop", "sizePop", "shapePop", "altPop"];
+const POPS = ["palettePop", "sizePop", "shapePop", "altPop", "wirePop"];
 function closePops(except?: string): void {
   for (const id of POPS) if (id !== except) $(id).hidden = true;
 }
@@ -474,11 +625,15 @@ function renderSizePop(): void {
 
 $("paletteGrid").replaceChildren(...PALETTE.map((p) => swatch(p.c, { pcolor: p.c }, p.name)));
 
-// ---------- handwriting -> text ----------
+// ---------- handwriting -> text, text and sticky-note editing ----------
 interface TextEdit {
   requestId: number;
   remove: Stroke[];
   editing: boolean;
+  /** A sticky note: paper colour and card width. */
+  note: boolean;
+  fill: NoteColor;
+  nw?: number;
   x: number;
   baseline: number;
   t: number;
@@ -496,26 +651,6 @@ let textEdit: TextEdit | null = null;
 let requestSeq = 1;
 const textInput = $<HTMLTextAreaElement>("textInput");
 
-/** Thin points out (the recognizer needs shape, not every Pencil sample). */
-function recognitionStrokes(strokes: Stroke[]): number[][] {
-  return [...strokes].sort((a, b) => a.t - b.t).map((s) => {
-    const out: number[] = [];
-    for (let i = 0; i < s.pts.length; i += 3) {
-      const x = Math.round(s.pts[i] * 10) / 10, y = Math.round(s.pts[i + 1] * 10) / 10;
-      const n = out.length;
-      if (n && (x - out[n - 2]) ** 2 + (y - out[n - 1]) ** 2 < 1.5) continue;
-      out.push(x, y);
-    }
-    return out;
-  });
-}
-
-function mostCommonColor(strokes: Stroke[]): Stroke["color"] {
-  const n = new Map<string, number>();
-  for (const s of strokes) n.set(s.color, (n.get(s.color) ?? 0) + s.pts.length);
-  return ([...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "auto") as Stroke["color"];
-}
-
 function onSelect(sel: Selection | null): void {
   if (!sel) {
     toast("Circle handwriting (pen ink) to turn it into text.");
@@ -528,7 +663,7 @@ function onSelect(sel: Selection | null): void {
   }
   const requestId = requestSeq++;
   textEdit = {
-    requestId, remove: sel.strokes, editing: false, x: sel.box.x, baseline: sel.box.y + sel.box.h * 0.75, t: Math.min(...sel.strokes.map((s) => s.t)),
+    requestId, remove: sel.strokes, editing: false, note: false, fill: "yellow", x: sel.box.x, baseline: sel.box.y + sel.box.h * 0.75, t: Math.min(...sel.strokes.map((s) => s.t)),
     color: mostCommonColor(sel.strokes), font: prefs.font ?? DEFAULT_FONT, size: Math.max(10, Math.min(160, Math.round(sel.box.h * 0.9))),
     lines: [], chosen: [], manual: false, timer: 0, box: sel.box,
   };
@@ -616,24 +751,49 @@ function showAlternatives(anchor: HTMLElement, li: number, wi: number): void {
 }
 
 function openTextEdit(s: Stroke): void {
-  if (!canRecognize && board.tool !== "text") return;
+  if (s.kind !== "text") return;
+  math.close();
   textEdit = {
-    requestId: -1, remove: [s], editing: true, x: s.pts[0], baseline: s.pts[1], t: s.t, color: s.color,
+    requestId: -1, remove: [s], editing: true, note: !!s.note, fill: s.fill ?? "yellow", nw: s.nw, x: s.pts[0], baseline: s.pts[1], t: s.t, color: s.color,
     font: s.font ?? DEFAULT_FONT, size: s.size ?? 24, lines: [], chosen: [], manual: true, timer: 0,
   };
-  openSheet("Edit text", "Change the words, font or size.");
+  openSheet(s.note ? "Edit sticky note" : "Edit text", s.note ? "Change the words, colour, font or size." : "Change the words, font or size.");
   textInput.disabled = false;
   textInput.value = s.text ?? "";
   renderChips();
   syncTextControls();
   updatePreview();
+  textInput.focus();
+}
+
+/** A sticky note from the library was put down: write it. Its card's top-left is at (x, y). */
+function openNoteNew(x: number, y: number, fill: NoteColor): void {
+  if (textEdit) closeText();
+  math.close();
+  const size = 22, pad = Math.max(6, size * 0.45);
+  textEdit = {
+    requestId: -1, remove: [], editing: false, note: true, fill, nw: 200, x: x + pad, baseline: y + pad + size * 0.95, t: Date.now(), color: "auto",
+    font: prefs.font ?? DEFAULT_FONT, size, lines: [], chosen: [], manual: true, timer: 0,
+  };
+  openSheet("New sticky note", "Write your note. Pick its colour, font and size here.");
+  textInput.disabled = false;
+  textInput.value = "";
+  syncTextControls();
+  updatePreview();
+  textInput.focus();
 }
 
 function buildTextStroke(): Stroke | null {
   const te = textEdit;
   const text = textInput.value.replace(/\s+$/g, "").replace(/^\n+/, "");
   if (!te || !text.trim()) return null;
-  return { id: randomToken(12), t: te.t, color: te.color, width: 1, pen: false, kind: "text", text, font: te.font, size: te.size, pts: [Math.round(te.x * 100) / 100, Math.round(te.baseline * 100) / 100, 0] };
+  const s: Stroke = { id: randomToken(12), t: te.t, color: te.color, width: 1, pen: false, kind: "text", text, font: te.font, size: te.size, pts: [Math.round(te.x * 100) / 100, Math.round(te.baseline * 100) / 100, 0] };
+  if (te.note) {
+    s.note = true;
+    if (te.fill !== "yellow") s.fill = te.fill;
+    if (te.nw !== undefined) s.nw = te.nw;
+  }
+  return s;
 }
 
 let previewStroke: Stroke | null = null;
@@ -654,7 +814,10 @@ function syncTextControls(): void {
   if (!te) return;
   $<HTMLInputElement>("textSize").value = String(te.size);
   for (const b of document.querySelectorAll<HTMLElement>("[data-font]")) b.classList.toggle("on", b.dataset.font === te.font);
-  $("textApply").textContent = te.editing ? "Update text" : "Replace with text";
+  $("notePaper").hidden = !te.note;
+  for (const b of document.querySelectorAll<HTMLElement>("[data-paper]")) b.classList.toggle("on", b.dataset.paper === te.fill);
+  textInput.placeholder = te.note ? "Write your note…" : "";
+  $("textApply").textContent = te.note ? (te.editing ? "Update note" : "Add note") : te.editing ? "Update text" : "Replace with text";
 }
 
 function openSheet(title: string, status: string): void {
@@ -680,11 +843,28 @@ function applyText(): void {
   const s = buildTextStroke();
   if (!te || !s) return;
   prefs.font = te.font;
-  board.replace(te.remove, [s]);
+  if (te.remove.length) board.replace(te.remove, [s]);
+  else board.add([s]);
   closeText();
+  if (te.note && !te.editing) {
+    // A new note is picked right away, so it can be moved or widened.
+    selectTool("select");
+    board.pickIds([s.id]);
+  } else if (board.tool === "select") board.pickIds([s.id]);
   savePrefs();
-  toast(te.editing ? "Text updated" : "Handwriting replaced with text — Undo brings it back");
+  toast(te.note ? (te.editing ? "Note updated" : "Note added — drag it to move, side handles make it wider") : te.editing ? "Text updated" : "Handwriting replaced with text — Undo brings it back");
 }
+
+$("notePaper").replaceChildren(...NOTE_COLOR_IDS.map((id) => {
+  const b = paperSwatch(id);
+  b.addEventListener("click", () => {
+    if (!textEdit) return;
+    textEdit.fill = id;
+    syncTextControls();
+    updatePreview();
+  });
+  return b;
+}));
 
 $("fontChoices").replaceChildren(...FONT_IDS.map((id) => {
   const b = document.createElement("button");
@@ -714,169 +894,99 @@ textInput.addEventListener("input", () => {
   updatePreview();
 });
 
-// ---------- type text (written straight onto the page) ----------
-interface Typing {
-  x: number;
-  baseline: number;
-  t: number;
-  color: Stroke["color"];
-  font: FontId;
-  size: number;
-  note: boolean;
-  /** The text item being changed (hidden on the board while its editor is open). */
-  edit: Stroke | null;
-}
-let typing: Typing | null = null;
-let typeFrame = 0;
-const typeInput = $<HTMLTextAreaElement>("typeInput");
-const TYPE_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96, 128];
-
-/** Open the text editor at a spot (new text) or over an existing text item. */
-function openType(x: number, y: number, edit?: Stroke): void {
-  if (!session) return;
-  if (textEdit) closeText();
-  commitType();
-  const size = edit?.size ?? prefs.typeSize ?? 24;
-  typing = {
-    x: edit ? x : x - 2, baseline: edit ? y : y + size * 0.35, t: edit?.t ?? Date.now(),
-    color: edit?.color ?? (style("pen").color as Stroke["color"]),
-    font: edit?.font ?? prefs.font ?? DEFAULT_FONT, size, note: edit ? !!edit.note : !!prefs.typeNote, edit: edit ?? null,
-  };
-  board.clearPick();
-  if (edit) board.setPreview(null, [edit.id]);
-  typeInput.value = edit?.text ?? "";
-  typeInput.hidden = false;
-  $("typeBar").hidden = false;
-  styleType();
-  // Inside the tap's own event, so iPadOS shows the keyboard.
-  typeInput.focus({ preventScroll: true });
-  typeInput.setSelectionRange(typeInput.value.length, typeInput.value.length);
-  void ensureFont(typing.font);
-  const follow = () => {
-    if (!typing) return;
-    placeType();
-    typeFrame = window.requestAnimationFrame(follow); // the board can pan and zoom under it
-  };
-  window.cancelAnimationFrame(typeFrame);
-  follow();
-}
-
-/** Font, size, colour and note look of the editor, then its box. */
-function styleType(): void {
-  const ty = typing;
-  if (!ty) return;
-  typeInput.className = `typebox f-${ty.font}${ty.note ? " note" : ""}`;
-  const c = ty.color === "auto" ? (ty.note ? "#1f2328" : "") : ty.color;
-  typeInput.style.color = c;
-  $("typeSize").textContent = `${ty.size}`;
-  $("typeNote").classList.toggle("on", ty.note);
-  for (const b of document.querySelectorAll<HTMLElement>("[data-tfont]")) b.classList.toggle("on", b.dataset.tfont === ty.font);
-  placeType();
-}
-
-let typeBoxKey = "";
-function placeType(): void {
-  const ty = typing;
-  if (!ty) return;
-  const z = board.zoom;
-  const px = ty.size * z;
-  const p = board.screenOf(ty.x, ty.baseline);
-  const key = [p.x, p.y, px, typeInput.value, typeInput.className].join("|");
-  if (key === typeBoxKey) return;
-  typeBoxKey = key;
-  typeInput.style.fontSize = `${px}px`;
-  typeInput.style.left = `${p.x}px`;
-  typeInput.style.top = `${p.y - px * 0.98}px`; // one line is 1.3em; the baseline sits ~0.98em down
-  typeInput.style.removeProperty("width"); // back to its natural size (cols=1, rows=1) to measure the text
-  typeInput.style.removeProperty("height");
-  typeInput.style.width = `${typeInput.scrollWidth + px * 0.6}px`;
-  typeInput.style.height = `${typeInput.scrollHeight}px`;
-}
-
-function typedStroke(): Stroke | null {
-  const ty = typing;
-  if (!ty) return null;
-  const text = cleanText(typeInput.value).replace(/\s+$/, "").replace(/^\n+/, "");
-  if (!text.trim()) return null;
-  const s: Stroke = { id: randomToken(12), t: ty.t, color: ty.color, width: 1, pen: false, kind: "text", text, font: ty.font, size: ty.size, pts: [Math.round(ty.x * 100) / 100, Math.round(ty.baseline * 100) / 100, 0] };
-  if (ty.note) s.note = true;
-  return s;
-}
-
-/** Put the typed text on the page (an emptied edit removes the text). */
-function commitType(): void {
-  const ty = typing;
-  if (!ty) return;
-  const s = typedStroke();
-  closeType();
-  if (ty.edit) {
-    const e = ty.edit;
-    const same = s && s.text === e.text && s.font === e.font && s.size === e.size && s.color === e.color && !!s.note === !!e.note;
-    if (!same) board.replace([e], s ? [s] : []);
-  } else if (s) board.add([s]);
-  if (s) {
-    prefs.font = ty.font;
-    prefs.typeSize = ty.size;
-    if (!ty.edit) prefs.typeNote = ty.note;
-    savePrefs();
-  }
-}
-
-function cancelType(): void {
-  closeType();
-}
-
-function closeType(): void {
-  if (!typing) return;
-  const editing = !!typing.edit;
-  typing = null;
-  typeBoxKey = "";
-  window.cancelAnimationFrame(typeFrame);
-  typeInput.blur();
-  typeInput.hidden = true;
-  $("typeBar").hidden = true;
-  if (editing) board.clearSelection(); // shows the original again (or its replacement)
-}
-
-function stepTypeSize(dir: 1 | -1): void {
-  const ty = typing;
-  if (!ty) return;
-  const i = TYPE_SIZES.findIndex((v) => v >= ty.size);
-  const at = i < 0 ? TYPE_SIZES.length - 1 : TYPE_SIZES[i] === ty.size ? i : dir > 0 ? i - 1 : i;
-  ty.size = TYPE_SIZES[Math.max(0, Math.min(TYPE_SIZES.length - 1, at + dir))];
-  styleType();
-}
-
-$("typeFonts").replaceChildren(...FONT_IDS.map((id) => {
-  const b = document.createElement("button");
-  b.dataset.tfont = id;
-  b.className = `font f-${id}`;
-  b.textContent = FONTS[id].label;
-  b.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the keyboard up
-  b.addEventListener("click", () => {
-    if (!typing) return;
-    typing.font = id;
-    void ensureFont(id);
-    styleType();
-    typeInput.focus({ preventScroll: true });
-  });
-  return b;
-}));
-for (const id of ["typeSmaller", "typeBigger", "typeNote", "typeDone"]) $(id).addEventListener("pointerdown", (e) => e.preventDefault());
-typeInput.addEventListener("input", () => placeType());
-
 // ---------- select tool ----------
+/** What the selection bar calls the picked items. */
+function describe(picked: Stroke[]): string {
+  if (picked.length === 1) {
+    const s = picked[0];
+    if (s.kind === "symbol") return getSymbol(s.sym)?.name ?? "Symbol";
+    if (s.kind === "math") return "Equation";
+    if (s.kind === "text") return s.note ? "Sticky note" : "Text";
+    if (s.kind === "wire") return "Wire";
+    if (s.kind === "shape") return "Shape";
+    if (s.kind === "hl") return "Highlight";
+    return "Ink stroke";
+  }
+  const kinds = new Set(picked.map((s) => (s.kind === "hl" || s.kind === "shape" || !s.kind ? "ink" : s.kind)));
+  if (kinds.size === 1 && kinds.has("ink")) return `${picked.length} ink strokes`;
+  return `${picked.length} items`;
+}
+
 function renderSelBar(): void {
   const picked = board.tool === "select" ? board.pickedStrokes : [];
   const bar = $("selBar");
   bar.hidden = picked.length === 0;
   if (!picked.length) return;
-  $("selCount").textContent = `${picked.length} item${picked.length > 1 ? "s" : ""}`;
-  const one = picked.length === 1 && picked[0].kind === "text" ? picked[0] : null;
-  $("selEdit").hidden = !one;
-  $("selNote").hidden = !one;
-  $("selNote").classList.toggle("on", !!one?.note);
+  $("selCount").textContent = describe(picked);
+  const one = picked.length === 1 ? picked[0] : null;
+  $("selEdit").hidden = !(one && isEditableItem(one));
+  $("selEdit").textContent = one?.kind === "symbol" ? "Label…" : "Edit…";
+  const notes = picked.filter((s) => s.kind === "text" && s.note);
+  $("selPaper").hidden = notes.length === 0;
+  for (const b of $("selPaper").querySelectorAll<HTMLElement>("[data-spaper]")) b.classList.toggle("on", notes.length > 0 && notes.every((n) => (n.fill ?? "yellow") === b.dataset.spaper));
+  const turns = picked.some((s) => s.kind === "symbol" || s.kind === "wire" || !s.kind || s.kind === "hl" || s.kind === "shape");
+  $("selRotate").hidden = !turns;
+  $("selFlip").hidden = !turns;
+  $("selFront").hidden = !(picked.length < board.strokeCount && picked.some((s) => s.kind === "text" || s.kind === "math" || s.kind === "symbol"));
 }
+
+const isEditableItem = (s: Stroke) => s.kind === "text" || s.kind === "math" || s.kind === "symbol";
+
+/** Open the editor that fits: text and notes in the text sheet, equations in the maths sheet, symbols' label. */
+function editItem(s: Stroke): void {
+  if (s.kind === "text") openTextEdit(s);
+  else if (s.kind === "math") math.edit(s);
+  else if (s.kind === "symbol") openLabel(s);
+}
+
+$("selPaper").replaceChildren(...NOTE_COLOR_IDS.map((id) => {
+  const b = paperSwatch(id);
+  b.dataset.spaper = id;
+  delete b.dataset.paper;
+  b.addEventListener("click", () => {
+    board.repaperPicked(id);
+  });
+  return b;
+}));
+
+// ---------- symbol label ----------
+let labelling: Stroke | null = null;
+function openLabel(s: Stroke): void {
+  if (s.kind !== "symbol") return;
+  closePops();
+  const def = getSymbol(s.sym);
+  labelling = s;
+  $("symTitle").textContent = def?.name ?? "Symbol";
+  $("symKind").textContent = def ? `${def.cat === "system" || def.cat === "network" ? "" : def.std ? `${def.std} · ` : ""}${def.group}` : (s.sym ?? "");
+  const lab = $<HTMLInputElement>("symLabel"), val = $<HTMLInputElement>("symValue");
+  lab.value = s.label ?? "";
+  val.value = s.value ?? "";
+  lab.placeholder = def?.prefix ? `${def.prefix}1` : "";
+  val.placeholder = def?.inner !== undefined && def.inner ? def.inner : "10 kΩ";
+  $("symSheet").hidden = false;
+  (def?.inner !== undefined ? val : lab).focus();
+}
+function closeLabel(): void {
+  labelling = null;
+  $("symSheet").hidden = true;
+  for (const id of ["symLabel", "symValue"]) $(id).blur();
+}
+function applyLabel(): void {
+  const s = labelling;
+  if (!s) return;
+  const next: Stroke = { ...s };
+  const label = cleanLabel($<HTMLInputElement>("symLabel").value), value = cleanLabel($<HTMLInputElement>("symValue").value);
+  if (label) next.label = label;
+  else delete next.label;
+  if (value) next.value = value;
+  else delete next.value;
+  closeLabel();
+  if (next.label !== s.label || next.value !== s.value) board.updateStroke(next);
+}
+for (const id of ["symLabel", "symValue"])
+  $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); applyLabel(); }
+  });
 
 // ---------- toolbar ----------
 function on(id: string, fn: () => void): void {
@@ -890,18 +1000,25 @@ for (const b of document.querySelectorAll<HTMLElement>("[data-tool]"))
     const t = b.dataset.tool as Tool;
     if (board.tool === t && (t === "pen" || t === "hl")) openPop("sizePop", $("sizeBtn"));
     else if (board.tool === t && t === "shape") openPop("shapePop", b);
+    else if (board.tool === t && t === "wire") openPop("wirePop", b);
     else {
       selectTool(t);
       closePops();
       if (t === "text") toast("Circle what you wrote. Tap a text to edit it.");
-      else if (t === "select") toast("Circle or tap things to pick them. Drag to move, the corner dot to resize.");
-      else if (t === "type") toast("Tap where the text goes, then type. Tap a text to change it.");
+      else if (t === "math") toast("Circle a handwritten equation to get LaTeX. Tap an equation to edit it.");
+      else if (t === "select") toast("Tap or circle things to pick them. Drag to move; handles resize and turn. Double-tap to edit.");
+      else if (t === "wire") toast("Drag from one pin to another. Tap the wire button again for arrowheads.");
     }
   });
 document.addEventListener("click", (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-color],[data-pcolor],[data-psize],[data-shape]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-color],[data-pcolor],[data-psize],[data-shape],[data-arrow]");
   if (!el) return;
-  if (el.dataset.color) setColor(el.dataset.color);
+  if (el.dataset.arrow) {
+    const a = Number(el.dataset.arrow);
+    board.wireArrow = a === 1 || a === 3 ? a : 0;
+    selectTool("wire");
+    closePops();
+  } else if (el.dataset.color) setColor(el.dataset.color);
   else if (el.dataset.pcolor) {
     setColor(el.dataset.pcolor);
     closePops();
@@ -922,30 +1039,24 @@ $("customColor").addEventListener("change", () => {
   setColor(($<HTMLInputElement>("customColor").value || "#7c3aed").toLowerCase());
   closePops();
 });
-on("typeSmaller", () => stepTypeSize(-1));
-on("typeBigger", () => stepTypeSize(1));
-on("typeNote", () => {
-  if (!typing) return;
-  typing.note = !typing.note;
-  styleType();
-});
-on("typeDone", () => commitType());
 on("selColor", () => openPop("palettePop", $("selColor")));
 on("selEdit", () => {
   const s = board.pickedStrokes[0];
-  if (s?.kind !== "text") return;
-  selectTool("type");
-  openType(s.pts[0], s.pts[1], s);
+  if (s && board.pickedStrokes.length === 1) editItem(s);
 });
-on("selNote", () => {
-  const s = board.pickedStrokes[0];
-  if (s?.kind !== "text") return;
-  const next: Stroke = { ...s, id: randomToken(12) };
-  if (s.note) delete next.note;
-  else next.note = true;
-  board.replace([s], [next]);
-  board.pickIds([next.id]);
-});
+on("selRotate", () => board.rotatePicked());
+on("selFlip", () => board.flipPicked());
+on("selFront", () => board.raisePicked());
+on("symCancel", () => closeLabel());
+on("symApply", () => applyLabel());
+function toggleLibrary(open = !library.open): void {
+  $("menu").classList.remove("show");
+  library.setOpen(open);
+  savePrefs();
+  fitBar(true);
+}
+on("libBtn", () => toggleLibrary());
+on("libClose", () => toggleLibrary(false));
 on("selDup", () => board.duplicatePicked());
 on("selDel", () => board.deletePicked());
 on("selDone", () => board.clearPick());
@@ -969,7 +1080,7 @@ on("newHere", () => requestDrawing());
 function finish(): boolean {
   if (!session || finishing) return false;
   if (textEdit) closeText();
-  commitType();
+  math.close();
   if (!sendSnapshot("DRAWING_FINISH")) {
     toast("Not connected — your ink is safe on this iPad. Press Finish again once connected.", true);
     return false;
@@ -984,7 +1095,7 @@ document.addEventListener("pointerdown", (e) => {
   const t = e.target as HTMLElement;
   const menu = $("menu");
   if (menu.classList.contains("show") && !menu.contains(t) && !$("moreBtn").contains(t)) menu.classList.remove("show");
-  if (!t.closest(".pop") && !t.closest("#paletteBtn,#sizeBtn,#shapeTool,#selColor,[data-tool],.chip")) closePops();
+  if (!t.closest(".pop") && !t.closest("#paletteBtn,#sizeBtn,#shapeTool,#wireTool,#selColor,[data-tool],.chip")) closePops();
 });
 on("clearBtn", () => {
   $("menu").classList.remove("show");
@@ -1017,12 +1128,14 @@ document.addEventListener("keydown", (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (e.key === "Escape") {
     closePops();
-    if (textEdit) closeText();
-    else if (typing) cancelType();
+    if (labelling) closeLabel();
+    else if (board.placing) library.disarm();
+    else if (textEdit) closeText();
+    else if (math.open) math.close();
     else board.clearPick();
     return;
   }
-  if (typing && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitType(); return; }
+  if (textEdit && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); applyText(); return; }
   if (tag === "INPUT" || tag === "TEXTAREA") return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) board.redo(); else board.undo(); }
@@ -1036,8 +1149,16 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "p") selectTool("pen");
   else if (e.key === "h") selectTool("hl");
   else if (e.key === "s") selectTool("shape");
-  else if (e.key === "t") selectTool("type");
-  else if (e.key === "r" && canRecognize) selectTool("text");
+  else if (e.key === "w") selectTool("wire");
+  else if (e.key === "l") toggleLibrary();
+  else if (e.key === "m" && canMath) selectTool("math");
+  else if ((e.key === "r" || e.key === "x") && board.tool === "select" && board.pickedStrokes.length && !$("selRotate").hidden) {
+    if (e.key === "r") board.rotatePicked();
+    else board.flipPicked();
+  } else if (e.key === "Enter" && board.tool === "select" && board.pickedStrokes.length === 1 && isEditableItem(board.pickedStrokes[0])) {
+    e.preventDefault();
+    editItem(board.pickedStrokes[0]);
+  } else if (e.key === "r" && canRecognize) selectTool("text");
 });
 
 // ---------- pairing ----------
@@ -1107,6 +1228,7 @@ on("pairBtn", () => void startPairing());
 
 // ---------- boot ----------
 selectTool(prefs.tool, false); // after every table above exists
+if (prefs.library) library.setOpen(true);
 $<HTMLInputElement>("deviceName").value = "iPad"; // a suggestion; the name can be edited before pairing
 if (session) {
   board.load(session.doc);

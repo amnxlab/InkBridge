@@ -5,3 +5,8 @@ src/generated/
 *.log
 .test-vault-obsidian/
 docs/screenshots/obsidian-error.png
+.demo-rec/
+# intermediate screenshots from npm run screenshots that no README image uses
+docs/images/src/ipad-*.png
+docs/images/src/pop-*.png
+docs/images/src/obsidian-live.png

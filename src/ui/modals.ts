@@ -138,14 +138,18 @@ export class StatusModal extends Modal {
 }
 
 export class ConfirmModal extends Modal {
-  constructor(app: App, private message: string, private yes: string, private onYes: () => void) {
+  constructor(app: App, private message: string, private yes: string, private onYes: () => void, private opts: { cancel?: string; destructive?: boolean } = {}) {
     super(app);
   }
   override onOpen(): void {
     this.contentEl.createEl("p", { text: this.message });
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText(this.yes).setDestructive().onClick(() => { this.close(); this.onYes(); }))
-      .addButton((b) => b.setButtonText("Keep").onClick(() => this.close()));
+      .addButton((b) => {
+        b.setButtonText(this.yes).onClick(() => { this.close(); this.onYes(); });
+        if (this.opts.destructive === false) b.setCta();
+        else b.setDestructive();
+      })
+      .addButton((b) => b.setButtonText(this.opts.cancel ?? "Keep").onClick(() => this.close()));
   }
   override onClose(): void {
     this.contentEl.empty();

@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import { applyOps, emptyDrawing, newDrawingId, validateDrawing, validateStroke, type Stroke } from "../shared/drawing";
 import { renderSvg, strokePath } from "../shared/render";
 import { parseClientMessage } from "../shared/protocol";
-import { drawingIdsIn, drawingIdsNearLine, planInsertion, removeEmbed } from "../src/storage/markdown";
+import { drawingIdInName, drawingIdInSvg, drawingIdsIn, drawingIdsNearLine, planInsertion, removeEmbed } from "../src/storage/markdown";
 import { isAllowedHost, isAllowedPeer } from "../src/connection/net";
 import { DeviceStore } from "../src/connection/device-store";
 import { mkdtempSync } from "fs";
@@ -67,6 +67,21 @@ describe("SVG rendering", () => {
     expect(renderSvg(d, { exportWidth: 680 })).toContain('<pattern id="g"');
   });
 
+  it("flags every saved picture with its drawing id, so it stays editable after a rename", () => {
+    const d = emptyDrawing("ink_abcdef", 1180, 800, "grid", false);
+    expect(drawingIdInSvg(renderSvg(d, { exportWidth: 680, placeholder: "x" }))).toBe("ink_abcdef"); // placeholder
+    d.strokes = [s("aaaa", 1)];
+    const svg = renderSvg(d, { exportWidth: 680 });
+    expect(svg).toMatch(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg" data-inkbridge-id="ink_abcdef" /);
+    expect(drawingIdInSvg(svg)).toBe("ink_abcdef");
+    // pictures saved by 0.3 and earlier: only the comment
+    expect(drawingIdInSvg('<?xml version="1.0"?>\n<!-- InkBridge drawing ink_oldold123 rev 4. Editable source: ink_oldold123.json -->\n<svg xmlns="http://www.w3.org/2000/svg">')).toBe("ink_oldold123");
+    // not ours, or a malformed id
+    expect(drawingIdInSvg('<svg xmlns="http://www.w3.org/2000/svg" width="10"><path d="M0 0"/></svg>')).toBeNull();
+    expect(drawingIdInSvg('<svg data-inkbridge-id="ink_NOPE!">')).toBeNull();
+    expect(drawingIdInSvg(" ".repeat(2000) + '<svg data-inkbridge-id="ink_abcdef">')).toBeNull(); // only the head is read
+  });
+
   it("produces a path for a single dot", () => {
     expect(strokePath({ ...s("aaaa", 1), pts: [5, 5, 0.5] })).toMatch(/^M/);
   });
@@ -85,6 +100,14 @@ describe("markdown anchors", () => {
     expect(r.text).toBe("# T\n\ntext\nmore\n![x](att/ink_bbbbbbbbbb.svg)\n");
     expect(removeEmbed(r.text, "ink_bbbbbbbbbb").text).toBe("# T\n\ntext\nmore\n");
     expect(removeEmbed("a ![[ink_cccccccccc.svg]] b", "ink_cccccccccc").text).toBe("a  b");
+  });
+  it("reads the drawing id from a picture's file name or path", () => {
+    expect(drawingIdInName("Attachments/InkBridge/ink_a83f2k9x1q.svg")).toBe("ink_a83f2k9x1q");
+    expect(drawingIdInName("ink_a83f2k9x1q.svg|300")).toBe("ink_a83f2k9x1q");
+    expect(drawingIdInName("C:\\vault\\InkBridge\\ink_a83f2k9x1q.svg?1735600000")).toBe("ink_a83f2k9x1q");
+    expect(drawingIdInName("my circuit.svg")).toBeNull();
+    expect(drawingIdInName("notink_a83f2k9x1q.svg")).toBeNull();
+    expect(drawingIdInName("ink_a83f2k9x1q.png")).toBeNull();
   });
   it("plans insertion on its own line", () => {
     expect(planInsertion("", "![[x.svg]]")).toEqual({ atLineEnd: false, text: "![[x.svg]]\n" });

@@ -3,7 +3,7 @@ import * as os from "os";
 import * as path from "path";
 import { promises as fs } from "fs";
 import { emptyDrawing } from "../shared/drawing";
-import { PROTOCOL_VERSION, type NoteInfo } from "../shared/protocol";
+import { PROTOCOL_VERSION, type ClientMessage, type NoteInfo, type ServerMessage } from "../shared/protocol";
 import { DeviceStore } from "./connection/device-store";
 import { lanAddresses } from "./connection/net";
 import { InkServer, requestRelease, type Asset, type ClientConn } from "./connection/server";
@@ -13,12 +13,18 @@ import { LivePreview } from "./rendering/live-preview";
 import { SessionManager } from "./sessions/manager";
 import { DEFAULT_SETTINGS, type InkBridgeSettings } from "./settings/settings";
 import { InkBridgeSettingTab } from "./settings/tab";
-import { drawingIdsIn, drawingIdsNearLine, planInsertion } from "./storage/markdown";
+import { drawingIdsIn, drawingIdsNearLine, insertMathBlock, planInsertion, planMathBlock } from "./storage/markdown";
 import { ObsidianHost } from "./storage/obsidian-host";
 import { ConfirmModal, PairingModal, PickModal, StatusModal } from "./ui/modals";
+import { EditButton, type EditTarget } from "./ui/edit-button";
 import { FONTS, FontBook, toArrayBuffer } from "../shared/fonts";
 import { WindowsInkRecognizer, type Recognizer } from "./recognition/windows-ink";
 import { makeRecognizeHandler } from "./recognition/handler";
+// Written by scripts/build.mjs (not committed): the maths worker (MathJax + ONNX Runtime Web), as code text.
+import * as mathWorker from "./generated/math-worker";
+import { MathEngine, workerFromCode } from "./math/engine";
+import { makeMathHandler } from "./math/handler";
+import { MODEL_BYTES, MathModel, fetchWithProgress, type ModelStorage } from "./math/model";
 
 export default class InkBridgePlugin extends Plugin {
   override settings: InkBridgeSettings = { ...DEFAULT_SETTINGS };
@@ -28,6 +34,7 @@ export default class InkBridgePlugin extends Plugin {
   server: InkServer | null = null;
   serverError: string | null = null;
   private preview!: LivePreview;
+  private editButton!: EditButton;
   private assets: Record<string, Asset> = {};
   private listeners = new Set<() => void>();
   private statusEl!: HTMLElement;
@@ -35,6 +42,10 @@ export default class InkBridgePlugin extends Plugin {
   private unloading = false;
   private recognizer: Recognizer | null = null;
   private recognize = makeRecognizeHandler(() => this.getRecognizer(), (m) => console.warn("InkBridge:", m));
+  mathModel!: MathModel;
+  private mathEngine!: MathEngine;
+  private mathHandler!: ReturnType<typeof makeMathHandler>;
+  private mathNotice: Notice | null = null;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -52,6 +63,20 @@ export default class InkBridgePlugin extends Plugin {
       return a ? toArrayBuffer(a.body as Buffer) : null;
     });
     this.host.textRenderer = fonts.renderer;
+    // "Edit on iPad" over every InkBridge picture in a note (main window and pop-outs).
+    this.editButton = new EditButton(this.app, {
+      enabled: () => this.settings.editButton,
+      hasSource: (id) => this.host.hasSource(id),
+      isOpen: (id) => this.manager.info?.drawingId === id,
+      edit: (t) => void this.editFromPicture(t),
+    });
+    const watch = (doc: Document) => {
+      this.registerDomEvent(doc, "mouseover", (e) => this.editButton.over(e));
+      this.registerDomEvent(doc, "scroll", () => this.editButton.hide(), { capture: true });
+    };
+    watch(activeDocument);
+    this.registerEvent(this.app.workspace.on("window-open", (w) => watch(w.doc)));
+    this.setUpMath(pluginDir);
     this.manager = new SessionManager(this.host, { autosaveMs: this.settings.autosaveSeconds * 1000 });
     this.manager.on((e) => {
       this.host.hintNote = e.session?.note?.path ?? null;
@@ -96,6 +121,8 @@ export default class InkBridgePlugin extends Plugin {
       if (restored) new Notice(`InkBridge: unfinished drawing restored (${restored.note?.name ?? restored.drawingId}). Open InkBridge on the iPad to continue, or use Connection status → Finish/Cancel.`, 12_000);
       if (this.settings.serverEnabled && this.settings.autoStart) await this.ensureServer(false);
       this.changed();
+      // The maths model comes with the plugin: fetched once, in the background, after start-up.
+      if (this.settings.mathRecognition && (await this.mathModel.refresh()) !== "ready") void this.downloadMath();
     });
   }
 
@@ -105,8 +132,104 @@ export default class InkBridgePlugin extends Plugin {
     void this.server?.stop();
     this.server = null;
     this.preview.dispose();
+    this.editButton?.dispose();
     this.recognizer?.dispose();
     this.recognizer = null;
+    this.mathModel?.cancel();
+    this.mathEngine?.stop();
+    this.mathNotice?.hide();
+  }
+
+  // ---------- maths ----------
+  private setUpMath(pluginDir: string): void {
+    const a = this.app.vault.adapter;
+    const storage: ModelStorage = {
+      exists: (p) => a.exists(p),
+      read: (p) => a.readBinary(p),
+      write: (p, d) => a.writeBinary(p, d),
+      rename: (f, t) => a.rename(f, t),
+      remove: (p) => a.remove(p),
+      mkdir: async (p) => { if (!(await a.exists(p))) await a.mkdir(p); },
+      size: async (p) => (await a.stat(p))?.size ?? null,
+    };
+    this.mathModel = new MathModel(storage, normalizePath(`${pluginDir}/math`), fetchWithProgress);
+    const code = (mathWorker as { MATH_WORKER: string }).MATH_WORKER;
+    this.mathEngine = new MathEngine(workerFromCode(code), this.mathModel, (m) => console.warn("InkBridge:", m));
+    let wasReady = false;
+    this.mathModel.on(() => {
+      // Removed or broken: drop the loaded copy. Only on that change, not on every download-progress
+      // event: the worker also typesets typed LaTeX, which must keep working while the model downloads.
+      const ready = this.mathModel.state === "ready";
+      if (wasReady && !ready) this.mathEngine.stop();
+      wasReady = ready;
+      this.changed();
+    });
+    void this.mathModel.refresh();
+    this.mathHandler = makeMathHandler({
+      render: (tex) => this.mathEngine.render(tex),
+      recognize: (strokes) => this.mathEngine.recognize(strokes),
+      modelState: () => this.mathModel.refresh(),
+      enabled: () => this.settings.mathRecognition,
+      progress: () => this.mathModel.progress,
+      startDownload: () => void this.downloadMath(),
+      log: (m) => console.warn("InkBridge:", m),
+    });
+  }
+
+  /**
+   * Fetch the maths model (once; the files are then kept in the plugin folder). Runs on its own
+   * when the plugin starts, when ∑ is used before it is there, and from Settings. A notice shows
+   * the progress and the result.
+   */
+  async downloadMath(): Promise<void> {
+    const m = this.mathModel;
+    if (this.unloading || !this.settings.mathRecognition || m.state === "downloading" || (await m.refresh()) === "ready") return;
+    const size = `${Math.round(MODEL_BYTES / 1_000_000)} MB`;
+    const notice = (this.mathNotice ??= new Notice("", 0));
+    const show = () => notice.setMessage(`InkBridge: downloading the handwriting-to-maths model (one time, ${size})… ${Math.round(m.progress * 100)}%`);
+    show();
+    const off = m.on(show);
+    const ok = await m.download();
+    off();
+    notice.setMessage(ok ? "InkBridge: handwriting to maths is ready. Circle an equation with ∑ on the iPad." : `InkBridge: the maths model did not download (${m.error ?? "unknown error"}). It will try again next time Obsidian starts, or use Settings → InkBridge → Download now.`);
+    window.setTimeout(() => {
+      notice.hide();
+      if (this.mathNotice === notice) this.mathNotice = null;
+    }, ok ? 6000 : 15_000);
+  }
+
+  /** "Add to note" from the maths sheet: a display-maths block under the drawing in its note. */
+  private async insertMath(c: ClientConn, m: Extract<ClientMessage, { type: "INSERT_MATH" }>): Promise<void> {
+    const reply = (ok: boolean, message: string) => c.send({ v: PROTOCOL_VERSION, type: "MATH_INSERTED", ok, message });
+    const s = this.manager.info;
+    if (!s || s.sessionId !== m.sessionId || !s.note) return reply(false, "No open drawing to add it under.");
+    const file = this.app.vault.getAbstractFileByPath(s.note.path);
+    if (!(file instanceof TFile)) return reply(false, `${s.note.name} was not found.`);
+    let under = false;
+    try {
+      // Open in an editor: change it there. The embed may not be saved to disk yet, and the editor
+      // keeps the user's cursor and undo history.
+      const view = this.app.workspace.getLeavesOfType("markdown").map((l) => l.view).find((v): v is MarkdownView => v instanceof MarkdownView && v.file?.path === file.path);
+      if (view) {
+        const ed = view.editor;
+        const { after, block } = planMathBlock(ed.getValue(), s.drawingId, m.tex);
+        under = after >= 0;
+        if (under) ed.replaceRange("\n\n" + block.join("\n"), { line: after, ch: ed.getLine(after).length });
+        else {
+          const last = ed.lastLine();
+          ed.replaceRange((ed.getLine(last).trim() ? "\n\n" : "\n") + block.join("\n") + "\n", { line: last, ch: ed.getLine(last).length });
+        }
+      } else {
+        await this.app.vault.process(file, (text) => {
+          const r = insertMathBlock(text, s.drawingId, m.tex);
+          under = r.underDrawing;
+          return r.text;
+        });
+      }
+    } catch (e) {
+      return reply(false, `Couldn't change ${s.note.name}: ${(e as Error).message}`);
+    }
+    reply(true, under ? `Added under the drawing in ${s.note.name}` : `Added at the end of ${s.note.name}`);
   }
 
   /** Windows' built-in handwriting recognizer, started on first use. Null where unavailable. */
@@ -173,15 +296,9 @@ export default class InkBridgePlugin extends Plugin {
       assets: this.assets,
       store: this.store,
       hooks: {
-        welcome: (c) => ({
-          v: PROTOCOL_VERSION, type: "WELCOME", vault: this.app.vault.getName(), deviceName: c.deviceName ?? "", note: this.activeNote(),
-          session: this.manager.info, secure: !!tls,
-          defaults: { penWidth: this.settings.penWidth, penColor: this.settings.penColor, background: this.settings.background, exportGrid: this.settings.exportGrid },
-          features: { recognize: this.settings.recognition && WindowsInkRecognizer.supported() },
-        }),
+        welcome: (c) => this.welcome(c, !!tls),
         onAuthenticated: (c) => { this.manager.clientConnected(c); this.changed(); },
-        onMessage: (c, m) =>
-          m.type === "RECOGNIZE" ? this.recognize(c, m) : m.type === "DRAWING_REQUEST" ? this.startFromDevice(c) : this.manager.handleMessage(c, m),
+        onMessage: (c, m) => this.route(c, m),
         onClosed: (c) => { this.manager.clientClosed(c); this.changed(); },
         onPairingChanged: () => this.changed(),
         canRelease: () => this.manager.disposable,
@@ -222,6 +339,32 @@ export default class InkBridgePlugin extends Plugin {
     this.manager.attach(server);
     this.changed();
     return true;
+  }
+
+  private welcome(c: ClientConn, secure: boolean): ServerMessage {
+    return {
+      v: PROTOCOL_VERSION, type: "WELCOME", vault: this.app.vault.getName(), deviceName: c.deviceName ?? "", note: this.activeNote(),
+      session: this.manager.info, secure,
+      defaults: { penWidth: this.settings.penWidth, penColor: this.settings.penColor, background: this.settings.background, exportGrid: this.settings.exportGrid },
+      features: { recognize: this.settings.recognition && WindowsInkRecognizer.supported(), math: true },
+    };
+  }
+
+  /** A message from the iPad. */
+  private route(c: ClientConn, m: ClientMessage): void | Promise<void> {
+    switch (m.type) {
+      case "RECOGNIZE":
+        return this.recognize(c, m);
+      case "RECOGNIZE_MATH":
+      case "RENDER_MATH":
+        return this.mathHandler(c, m);
+      case "INSERT_MATH":
+        return this.insertMath(c, m);
+      case "DRAWING_REQUEST":
+        return this.startFromDevice(c);
+      default:
+        return this.manager.handleMessage(c, m);
+    }
   }
 
   private serverFailed(e: NodeJS.ErrnoException): false {
@@ -426,26 +569,49 @@ export default class InkBridgePlugin extends Plugin {
     let ids = drawingIdsNearLine(lines, editor.getCursor().line);
     if (ids.length === 0) ids = drawingIdsIn(editor.getValue());
     if (ids.length === 0) return void new Notice("InkBridge: no InkBridge drawing in this note. Put the cursor on a drawing's line.");
-    const go = async (id: string) => {
-      const cur = this.manager.info;
-      if (cur) {
-        if (cur.drawingId === id) return void new Notice("InkBridge: this drawing is already open on the iPad.");
-        if (this.manager.disposable) await this.manager.cancel();
-        else return void new Notice(`InkBridge: finish or cancel the drawing in ${cur.note?.name ?? "another note"} first.`);
-      }
-      let doc;
-      try {
-        doc = await this.host.loadDrawing(id);
-      } catch (e) {
-        return void new Notice(`InkBridge: ${id}.json is unreadable (${(e as Error).message}). Not opening it, to avoid overwriting it.`);
-      }
-      if (!doc) return void new Notice(`InkBridge: ${id}.json (the editable source) was not found, so this drawing can't be edited.`);
-      if (!(await this.ensureServer(true))) return;
-      await this.manager.startEdit(doc, note);
-      new Notice(`InkBridge: editing ${id} on the iPad.`, 3000);
-    };
-    if (ids.length === 1 || drawingIdsNearLine(lines, editor.getCursor().line, 0).length === 1) void go(ids[0]);
-    else new PickModal(this.app, ids, (i) => i, (i) => void go(i), "Which drawing?").open();
+    if (ids.length === 1 || drawingIdsNearLine(lines, editor.getCursor().line, 0).length === 1) void this.editById(ids[0], note);
+    else new PickModal(this.app, ids, (i) => i, (i) => void this.editById(i, note), "Which drawing?").open();
+  }
+
+  /** Open a saved drawing on the iPad with its original strokes, pinned to `note`. */
+  async editById(id: string, note: NoteInfo): Promise<void> {
+    const cur = this.manager.info;
+    if (cur) {
+      if (cur.drawingId === id) return void new Notice("InkBridge: this drawing is already open on the iPad.");
+      if (this.manager.disposable) await this.manager.cancel();
+      else return void new Notice(`InkBridge: finish or cancel the drawing in ${cur.note?.name ?? "another note"} first.`);
+    }
+    let doc;
+    try {
+      doc = await this.host.loadDrawing(id);
+    } catch (e) {
+      return void new Notice(`InkBridge: ${id}.json is unreadable (${(e as Error).message}). Not opening it, to avoid overwriting it.`);
+    }
+    if (!doc) return void new Notice(`InkBridge: ${id}.json (the editable source) was not found, so this drawing can't be edited.`);
+    if (!(await this.ensureServer(true))) return;
+    await this.manager.startEdit(doc, note);
+    const connected = (this.server?.clients().length ?? 0) > 0;
+    new Notice(connected ? `InkBridge: editing ${id} on the iPad.` : `InkBridge: ${id} is ready to edit — open InkBridge on your iPad.`, 4000);
+  }
+
+  /** The "Edit on iPad" button over a picture. A renamed picture is renamed back first (with a question). */
+  private async editFromPicture(t: EditTarget): Promise<void> {
+    const note = this.noteOf(t.view);
+    if (!note) return;
+    if (!t.renamed) return this.editById(t.id, note);
+    const file = t.renamed;
+    const dir = file.parent && file.parent.path !== "/" ? `${file.parent.path}/` : "";
+    const back = normalizePath(`${dir}${t.id}.svg`);
+    if (this.app.vault.getAbstractFileByPath(back) || this.host.svgFile(t.id)) {
+      return void new Notice(`InkBridge: this picture is drawing ${t.id}, but another ${t.id}.svg is already in the vault, so it can't take its name back. Edit that one instead.`, 10_000);
+    }
+    new ConfirmModal(
+      this.app,
+      `This picture is InkBridge drawing ${t.id}, renamed to “${file.name}”. InkBridge keeps a drawing and its editable source (${t.id}.json) together by the drawing's name. Rename the picture back to ${t.id}.svg and open it on the iPad? Links to it in your notes are updated.`,
+      "Rename back and edit",
+      () => void this.app.fileManager.renameFile(file, back).then(() => this.editById(t.id, note)),
+      { cancel: "Cancel", destructive: false },
+    ).open();
   }
 
   private insertUnplaced(editor: Editor, view: MarkdownView): void {

@@ -10,12 +10,16 @@ import path from "path";
 import WebSocket from "ws";
 import zlib from "zlib";
 import { connectPage } from "./cdp.mjs";
+import { handwrite } from "../fixtures/handwriting.ts";
 
 const ROOT = path.resolve(".");
 const VAULT = path.join(ROOT, ".test-vault-obsidian");
 const NOTE = "Notes/sample_note.md";
 const DRAW_DIR = path.join(VAULT, "Attachments", "InkBridge");
 const PORT = 18766, DBG = 9334;
+const MATH_DIR = path.join(VAULT, ".obsidian", "plugins", "inkbridge", "math");
+// --seed-math <folder with encoder_model.onnx, decoder_model.onnx, tokenizer.json>: copy the model in instead of downloading it.
+const SEED_MATH = process.argv.includes("--seed-math") ? process.argv[process.argv.indexOf("--seed-math") + 1] : "";
 const OBSIDIAN = path.join(process.env.LOCALAPPDATA, "Programs", "Obsidian", "Obsidian.exe");
 const scratch = path.join(os.tmpdir(), "inkbridge-obsidian-e2e");
 const userDir = path.join(scratch, "user");
@@ -73,8 +77,8 @@ const ib = (expr) => page.js(`(async () => { const ib = app.plugins.plugins.inkb
 const IP_RE = /\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const exampleIp = (ip) => (ip.startsWith("100.") ? "100.64.0.10" : "192.168.1.50");
 const redact = (v) => String(v).replace(IP_RE, exampleIp);
-async function redactPage() {
-  await page.js(`(() => {
+async function redactPage(target = page) {
+  await target.js(`(() => {
     const re = ${IP_RE.toString()};
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) {
@@ -158,11 +162,26 @@ try {
   rmSync(path.join(VAULT, "Notes", "renamed_note.md"), { force: true });
   rmSync(path.join(VAULT, ".obsidian", "plugins", "inkbridge", "drafts"), { recursive: true, force: true });
   rmSync(path.join(VAULT, "other.md"), { force: true });
+  rmSync(MATH_DIR, { recursive: true, force: true }); // the maths model: downloaded again by the plugin itself
+  if (SEED_MATH) {
+    // Quick runs: the same pinned files, copied in before Obsidian starts (as if already downloaded).
+    mkdirSync(MATH_DIR, { recursive: true });
+    for (const f of ["encoder_model.onnx", "decoder_model.onnx", "tokenizer.json"]) await fs.copyFile(path.join(SEED_MATH, f), path.join(MATH_DIR, f));
+    await fs.copyFile(path.join(ROOT, "node_modules", "onnxruntime-web", "dist", "ort-wasm-simd-threaded.wasm"), path.join(MATH_DIR, "ort-wasm-simd-threaded.wasm"));
+  }
   writeFileSync(path.join(VAULT, ".obsidian", "plugins", "inkbridge", "data.json"), JSON.stringify({ folder: "Attachments/InkBridge", port: PORT }));
   mkdirSync(path.dirname(path.join(VAULT, NOTE)), { recursive: true });
   await fs.copyFile(path.join(VAULT, "..", "tests", "fixtures", "sample_note.md"), path.join(VAULT, NOTE));
+  const launchedAt = Date.now();
   await launch();
   check("plugin loads in real Obsidian and the server listens", true, JSON.stringify(await ib("ib.addresses().map(a => a.url)")));
+  if (!SEED_MATH) {
+    // A fresh install: the maths model starts downloading by itself, with a notice. No question.
+    const note = await waitFor(() => page.js(`[...document.querySelectorAll(".notice")].map(n => n.textContent).find(t => t.includes("handwriting-to-maths model")) ?? false`), 30000, "maths download notice").catch(() => "");
+    check("right after install the maths model downloads by itself, with a progress notice (no question)", !!note && (await ib("ib.mathModel.state")) === "downloading" && !(await page.js("!!document.querySelector('.modal-container')")), note);
+    await redactPage();
+    await shot("obsidian-math-downloading.png");
+  }
   const storeDir = await ib("ib.store.dir");
   check("test instance uses its own trust store, not this computer's", path.resolve(storeDir).startsWith(path.resolve(testHome)), redact(storeDir).replace(os.homedir(), "~"));
   await page.js(`app.workspace.openLinkText(${JSON.stringify(NOTE)}, "", false)`);
@@ -318,6 +337,62 @@ try {
   check("no unplaced drawings after rename", (await ib("ib.settings.unplaced.length")) === 0);
   const NOTE2 = "Notes/renamed_note.md";
 
+  // ---- Edit on iPad: the button over a saved picture ----
+  check("the saved SVG carries its drawing id (the edit flag)", (await fs.readFile(path.join(DRAW_DIR, id + ".svg"), "utf8")).includes(`data-inkbridge-id="${id}"`));
+  const mouse = (type, x, y) => page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+  /** Hover the picture (real mouse), wait for the button, return its label and centre. */
+  const hoverPicture = async (sel) => {
+    const at = await waitFor(() => page.js(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); if (!i || !i.naturalWidth) return false;
+      i.scrollIntoView({ block: "center" }); const r = i.getBoundingClientRect(); return r.height > 20 ? [r.left + r.width / 2, r.top + r.height / 2] : false; })()`), 8000, "picture");
+    await mouse("mouseMoved", 5, 400);
+    await mouse("mouseMoved", at[0], at[1]);
+    return waitFor(() => page.js(`(() => { const b = document.querySelector(".inkbridge-edit-button.is-shown"); if (!b) return false; const r = b.getBoundingClientRect();
+      const i = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+      const probe = document.body.createDiv({ attr: { style: "background-color: var(--interactive-accent)" } }), accent = getComputedStyle(probe).backgroundColor; probe.remove();
+      return { label: b.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, leftSide: r.right < i.left + i.width / 2, accent: getComputedStyle(b).backgroundColor === accent }; })()`), 5000, "edit button");
+  };
+  const clickAt = async (p) => { await mouse("mouseMoved", p.x, p.y); await mouse("mousePressed", p.x, p.y); await mouse("mouseReleased", p.x, p.y); };
+  await setMode("source");
+  await sleep(500);
+  let btn = await hoverPicture(`.internal-embed[src*="${id}.svg"] img`);
+  check("hovering a drawing in the note shows “Edit on iPad” over it", /Edit on iPad/.test(btn.label), btn.label);
+  check("…at the picture's top left, clear of Obsidian's own image buttons, in the accent colour", btn.leftSide && btn.accent, JSON.stringify(btn));
+  await clickAt(btn);
+  let reopened = await ipad.next("DRAWING_OPEN");
+  check("…and clicking it opens that drawing on the iPad with its strokes", reopened.session.drawingId === id && reopened.session.doc.strokes.length === 7, `${reopened.session.drawingId}, ${reopened.session.doc.strokes.length} strokes`);
+  // While it is open on the iPad the picture needs no button (and must not say "Source missing")
+  {
+    const at = await page.js(`(() => { const i = document.querySelector('.internal-embed img[data-inkbridge-id="${id}"], .internal-embed[src*="${id}.svg"] img'); const r = i.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await mouse("mouseMoved", 5, 400);
+    await mouse("mouseMoved", at[0], at[1]);
+    await sleep(700);
+    check("while a drawing is open on the iPad, hovering it shows no button", !(await page.js(`!!document.querySelector(".inkbridge-edit-button.is-shown")`)));
+  }
+  ipad.send({ type: "DRAWING_CANCEL", sessionId: reopened.session.sessionId });
+  await ipad.next("DRAWING_ENDED");
+  await mouse("mouseMoved", 5, 400);
+  await setMode("preview");
+  await sleep(800);
+  btn = await hoverPicture(`.markdown-reading-view .internal-embed[src*="${id}.svg"] img`);
+  check("the button is on the picture in Reading view too", /Edit on iPad/.test(btn.label), btn.label);
+  await mouse("mouseMoved", 5, 400);
+  // A renamed picture is still found by its flag, and renamed back (after a question) to edit it
+  const renamedPath = path.posix.join(path.relative(VAULT, DRAW_DIR).replace(/\\/g, "/"), "my circuit.svg");
+  await page.js(`app.fileManager.renameFile(app.vault.getAbstractFileByPath(${JSON.stringify(path.relative(VAULT, path.join(DRAW_DIR, id + ".svg")).replace(/\\/g, "/"))}), ${JSON.stringify(renamedPath)})`);
+  await waitFor(async () => (await fs.readFile(path.join(VAULT, NOTE2), "utf8")).includes("my circuit.svg"), 8000, "link rewritten");
+  await setMode("source");
+  await sleep(800);
+  btn = await hoverPicture(`.internal-embed[src*="my circuit.svg"] img`);
+  await clickAt(btn);
+  const ask = await waitFor(() => page.js(`document.querySelector(".modal-container .modal")?.textContent || false`), 5000, "rename question");
+  await page.js(`[...document.querySelectorAll(".modal-container button")].find((b) => b.textContent === "Rename back and edit").click()`);
+  reopened = await ipad.next("DRAWING_OPEN");
+  check("a renamed picture is found by its flag; after asking, it gets its name back and opens on the iPad", /renamed to “my circuit.svg”/.test(ask) && reopened.session.drawingId === id && existsSync(path.join(DRAW_DIR, id + ".svg")) && (await fs.readFile(path.join(VAULT, NOTE2), "utf8")).includes(`${id}.svg`), ask.slice(0, 90));
+  ipad.send({ type: "DRAWING_CANCEL", sessionId: reopened.session.sessionId });
+  await ipad.next("DRAWING_ENDED");
+  await mouse("mouseMoved", 5, 400);
+  check("files unchanged by opening and cancelling (still rev 2, no duplicates)", JSON.parse(await fs.readFile(path.join(DRAW_DIR, id + ".json"), "utf8")).rev === 2 && (await fs.readdir(DRAW_DIR)).length === 2, (await fs.readdir(DRAW_DIR)).join(","));
+
   // ---- second drawing in the same note, then delete its anchor ----
   await page.js(`(() => { const e = app.workspace.activeEditor.editor; e.focus(); e.setCursor({ line: 2, ch: 0 }); })()`);
   await page.js(`app.commands.executeCommandById("inkbridge:start-writing")`);
@@ -412,6 +487,70 @@ try {
     check("a second request while ink is open is refused, nothing lost", refused.code === "start_failed" && (await ib("ib.manager.info.drawingId")) === s5.session.drawingId, refused.message);
     ipad.send({ type: "DRAWING_FINISH", sessionId: s5.session.sessionId, seq: 1, doc: { ...s5.session.doc, strokes: [stroke(seg(0, 0, 40, 40))] } });
     await ipad.next("DRAWING_SAVED");
+  }
+
+  // ---- 0.4: handwriting → maths (typeset in a worker; the model downloads by itself after install) ----
+  {
+    const req = (m, ms = 180000) => { ipad.send(m); return ipad.next(m.type === "INSERT_MATH" ? "MATH_INSERTED" : "MATH", ms); };
+    let rid = 100;
+    const t1 = Date.now();
+    const r1 = await req({ type: "RENDER_MATH", requestId: ++rid, tex: "\\int_0^\\infty e^{-st} f(t)\\,dt" });
+    check("Obsidian typesets LaTeX in its maths worker (no model needed)", r1.ok && /^[MLQCZ0-9 .,-]+$/.test(r1.d) && r1.w > 3, `${r1.d?.length} chars, ${r1.w?.toFixed(2)} × ${r1.h?.toFixed(2)} em, ${Date.now() - t1} ms incl. worker start`);
+    const r2 = await req({ type: "RENDER_MATH", requestId: ++rid, tex: "\\frac{1}{" });
+    check("bad LaTeX comes back as a readable error", !r2.ok && r2.reason === "invalid", r2.message);
+    const hw = handwrite({ num: "dy", den: "dx" }, { seed: 13, ox: 100, oy: 100 });
+    if (!SEED_MATH) {
+      const state = await waitFor(() => ib(`ib.mathModel.state === "downloading" ? false : ib.mathModel.state`), 900000, "download");
+      const sizes = await Promise.all(["encoder_model.onnx", "decoder_model.onnx", "tokenizer.json", "ort-wasm-simd-threaded.wasm"].map((f) => fs.stat(path.join(MATH_DIR, f)).then((s) => s.size).catch(() => 0)));
+      check("the download completes; every file verified (size + SHA-256), nothing half-written", state === "ready" && sizes.every((n) => n > 0) && !(await fs.readdir(MATH_DIR)).some((f) => f.endsWith(".part")), `${Math.round(sizes.reduce((a, b) => a + b, 0) / 1e6)} MB, ready ${Math.round((Date.now() - launchedAt) / 1000)} s after launch; ${await ib("ib.mathModel.error")}`);
+    } else check("maths model seeded from a local copy (--seed-math): the download itself was NOT tested in this run", (await ib(`ib.mathModel.refresh()`)) === "ready");
+    // Typed LaTeX keeps working while the model downloads: download-progress events must not stop the worker
+    await ib(`(ib.mathModel.state = "missing", ib.mathModel.changed(), ib.mathModel.state = "downloading", true)`);
+    ipad.send({ type: "RENDER_MATH", requestId: ++rid, tex: "\\sqrt{x^2+1}" });
+    await ib(`(async () => { for (let i = 0; i < 40; i++) { ib.mathModel.progress = i / 40; ib.mathModel.changed(); await new Promise((r) => setTimeout(r, 5)); } return true; })()`);
+    const during = await ipad.next("MATH", 30000);
+    await ib(`(ib.mathModel.state = "missing", ib.mathModel.refresh())`);
+    check("typing LaTeX still typesets while the model downloads (progress events don't stop the worker)", during.ok && /^[MLQCZ0-9 .,-]+$/.test(during.d), during.ok ? `${during.d.length} chars` : during.message);
+    // Off in Settings: the iPad is told where to turn it on, nothing is fetched
+    await ib(`(ib.settings.mathRecognition = false, true)`);
+    await ib(`ib.mathModel.refresh()`);
+    const off = await req({ type: "RECOGNIZE_MATH", requestId: ++rid, strokes: hw });
+    check("with handwriting to maths turned off, ∑ says where to turn it on (typing LaTeX still works)", !off.ok && off.reason === "declined" && /Settings/.test(off.message), off.message);
+    await ib(`(ib.settings.mathRecognition = true, true)`);
+    // A missing file: ∑ starts the download again by itself and only fetches what is missing
+    await fs.rm(path.join(MATH_DIR, "tokenizer.json"));
+    const r3 = await req({ type: "RECOGNIZE_MATH", requestId: ++rid, strokes: hw });
+    check("if the model is not there, ∑ starts the download and tells the iPad (no question in Obsidian)", !r3.ok && r3.reason === "setup" && /downloading/.test(r3.message) && !(await page.js("!!document.querySelector('.modal-container')")), r3.message);
+    // downloadMath() checks the files before the state turns "downloading", so wait for the end, not for "not downloading"
+    const repaired = await waitFor(() => ib(`ib.mathModel.state === "ready" ? "ready" : ib.mathModel.error ? ib.mathModel.state : false`), 120000, "repair download");
+    check("…and only the missing file is fetched again (hash checked)", repaired === "ready" && existsSync(path.join(MATH_DIR, "tokenizer.json")), `${repaired}; ${await ib("ib.mathModel.error")}`);
+    // Settings shows it: automatic, what, where, installed, with the switch
+    await page.js(`(() => { app.setting.open(); app.setting.openTabById("inkbridge"); })()`);
+    const mathRow = `[...app.setting.activeTab.containerEl.querySelectorAll(".setting-item")].find(r => r.querySelector(".setting-item-name")?.textContent === "Handwriting to maths (LaTeX)")`;
+    await waitFor(() => page.js(`!!(${mathRow})`), 8000, "maths settings row");
+    check("Settings explains the automatic download (what, where, size) and has an on/off switch", await page.js(`(() => { const r = ${mathRow}; const t = r.textContent; return t.includes("pix2text-mfr") && t.includes("huggingface.co") && t.includes("automatically") && t.includes("Installed") && !!r.querySelector(".checkbox-container"); })()`));
+    await page.js(`app.setting.close()`);
+    await sleep(300);
+    const t5 = Date.now();
+    const r5 = await req({ type: "RECOGNIZE_MATH", requestId: ++rid, strokes: hw });
+    const first = Date.now() - t5;
+    const t6 = Date.now();
+    const r6 = await req({ type: "RECOGNIZE_MATH", requestId: ++rid, strokes: handwrite([{ sup: "2", base: "x" }, "+", { sup: "2", base: "y" }, "=", { sup: "2", base: "r" }], { seed: 7, ox: 60, oy: 80 }) });
+    const second = Date.now() - t6;
+    check("handwriting is read as LaTeX inside Obsidian (worker + pix2text-mfr), then typeset", r5.ok && r5.tex.replace(/\s/g, "") === "\\frac{dy}{dx}" && /^[MLQCZ0-9 .,-]+$/.test(r5.d), `${JSON.stringify(r5.tex ?? r5.message)} in ${first} ms (loads the model)`);
+    check("a second equation is quicker (the model stays loaded)", r6.ok && r6.tex.replace(/\s/g, "") === "x^{2}+y^{2}=r^{2}" && second < first, `${JSON.stringify(r6.tex ?? r6.message)} in ${second} ms`);
+    // Add to note: a $$ block under this drawing's embed
+    await page.js(`(() => { const e = app.workspace.activeEditor.editor; e.focus(); const l = e.lastLine(); e.setCursor({ line: l, ch: e.getLine(l).length }); })()`);
+    ipad.send({ type: "DRAWING_REQUEST" });
+    const sm = await ipad.next("DRAWING_START");
+    ipad.send({ type: "DRAWING_STARTED", sessionId: sm.session.sessionId });
+    const ins = await req({ type: "INSERT_MATH", sessionId: sm.session.sessionId, tex: r5.tex });
+    await sleep(600);
+    const nm = await page.js(`(app.workspace.getLeavesOfType("markdown").find(l => l.view.file?.path === ${JSON.stringify(sm.session.note.path)})?.view.editor.getValue()) ?? ""`);
+    const at = nm.indexOf(`${sm.session.drawingId}.svg`), blk = nm.indexOf(`$$\n${r5.tex}\n$$`);
+    check("Add to note puts the LaTeX as a $$ block right under the drawing (in the open editor, before it is saved)", ins.ok && /under the drawing/.test(ins.message) && at >= 0 && blk > at && !nm.slice(at, blk).includes("![["), ins.message);
+    await ib(`ib.manager.cancel()`);
+    await ipad.next("DRAWING_ENDED").catch(() => undefined);
   }
 
   // ---- optional: README screenshots with real Apple Pencil strokes (--showcase) ----

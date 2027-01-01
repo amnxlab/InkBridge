@@ -1,4 +1,4 @@
-# Implementation status (2026-12-31, 0.3.0)
+# Implementation status (2026-12-31, 0.4.0)
 
 Legend: **✅ Verified** = exercised by an automated test that passed on this machine · **🟡 Implemented, not verified** · **⬜ Not done**.
 "Real Obsidian" = Obsidian 1.16.2 (Windows installer), run as an isolated instance on a disposable vault. "Simulated iPad" = a Node WebSocket client, or the real companion page in headless Edge with synthetic `pointerType:"pen"` events.
@@ -9,16 +9,49 @@ Legend: **✅ Verified** = exercised by an automated test that passed on this ma
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer) | `npm test` | **65 / 65 passed** |
+| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer, symbol library, maths) | `npm test` (with `INKBRIDGE_MATH_MODEL` set to a folder with the model, for the real-recognition test) | **120 / 120 passed** (119 + 1 skipped without the model folder) |
 | Type check | `npm run typecheck` | clean |
-| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` | **51 / 51 passed** |
-| Real Obsidian end to end (0.3.0 build) | `npm run e2e:obsidian` | **39 / 39 passed** |
+| Obsidian plugin lint (eslint-plugin-obsidianmd), plugin code | | 0 errors, 3 warnings (`fetch` for the model download, kept for progress and cancel; 2 older `document` uses in live-preview) |
+| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` (with and without `INKBRIDGE_MATH_MODEL`) | **82 / 82 passed** both ways |
+| Real Obsidian end to end (0.4.0 build, real model download) | `npm run e2e:obsidian` | **57 / 57 passed** |
 
-## 0.3.0: type, select, sticky notes, start from the iPad
+## 0.4.0 (part 2): handwriting to maths, Select redesign, sticky notes in the library; Type tool removed
 
 | Item | Status |
 |---|---|
-| Type tool: tap (Pencil or finger) opens a text box with keyboard focus; fonts, size, Sticky note; Done / Escape | ✅ e2e (tap, typed text, font + size + note saved, finger tap, Escape adds nothing) · 🟡 on the iPad (keyboard, Scribble) |
+| Typesetting LaTeX → outline path (MathJax in a worker in real Obsidian; in Node for tests): fractions, integrals, matrices, Greek; bad LaTeX → `invalid` with the reason | ✅ unit tests + real Obsidian e2e (≈ 0.1 s incl. worker start) + companion e2e |
+| Outline path is numbers and `M L Q C Z` only; `math` stroke validation rejects anything else; SVG draws it as one transformed `<path>` | ✅ unit tests + saved-SVG check in e2e |
+| Model download: starts by itself after install (progress notice, no question), off switch in Settings, ∑ restarts it if files are missing (only those are fetched), SHA-256 check, `.part` clean-up, cancel, remove; `install.ps1` downloads the same pinned files (cache in `%LOCALAPPDATA%\InkBridge\math-model`) | ✅ real Obsidian e2e with the **real download** · ✅ `install.ps1` run for real (134 MB, 16 s, hashes checked) · ✅ unit test: installer and plugin pin the same URLs, sizes and hashes · ✅ unit tests (fake fetch: progress, hash mismatch leaves nothing, no second download, remove) · 🟡 cancel mid-download only in code |
+| Recognition (pix2text-mfr 1.5, ONNX Runtime Web, 1 thread) inside Obsidian's worker | ✅ real Obsidian e2e: `\frac{dy}{dx}` and `x^{2}+y^{2}=r^{2}` read exactly from synthetic handwriting, ≈ 2 s each |
+| Accuracy on synthetic handwriting (8 formulas: powers, fractions, integral with limits, Greek, root, derivative, indices) | ✅ 7 / 8 exact in the unit test (the miss: a lone `c` read as `C`) · ⬜ **real Apple Pencil handwriting not measured** |
+| ∑ tool on the iPad page: circle → LaTeX → keys insert at the caret → live preview → Replace (at the ink's height) → double-tap to edit → Update keeps place and size | ✅ companion e2e (real recognition through the PoC server, and the "setup" answer without the model) · 🟡 on the iPad |
+| Add to note: `$$` block under the drawing's embed, after earlier blocks, through the open editor before it is saved | ✅ unit tests + real Obsidian e2e + companion e2e |
+| Select frame: corner resize, side stretch (ink), note widen keeping the other edge, round handle turns (quarter turn exact), one undo per drag | ✅ unit tests (transform/stretch) + companion e2e (resize, widen, turn, undo) |
+| Select: Shift+tap toggles, Cmd+A, double-tap edits text / notes / equations, bar contents by selection (note colours, turn, edit label) | ✅ companion e2e · 🟡 cursor shapes and the hover outline only checked by eye |
+| Sticky notes: Notes shelf (6 colours), place, write, recolour from the bar, widen (text wraps), move, edit | ✅ companion e2e + unit tests (wrap, card size, validation) · 🟡 dragging a note tile only through the shared library code |
+| Type tool removed; older text and notes still render and edit; saved settings with the Type tool open on Select | ✅ companion e2e |
+| Library: IEC/ANSI switch hidden on Notes and Templates; the placing hint closes when the item is placed | ✅ by eye in e2e screenshots |
+
+## 0.4.0 (part 1): engineering diagrams
+
+| Item | Status |
+|---|---|
+| Library integrity: 629 symbols, unique ids, sizes and every port on the 8-unit grid, no duplicate port names, every category and group filled | ✅ unit tests |
+| Search (every word must match, exact names first), IEC/ANSI filter | ✅ unit tests + e2e |
+| Sidebar: opens from ⋯, 10 shelves (with Notes), groups, the page moves over on wide screens | ✅ e2e (1180 px) · 🟡 portrait / Split View overlay only checked by eye in code |
+| Place by tap-tile-then-tap-page and by dragging a tile; grid snap; automatic designators | ✅ e2e (mouse and synthetic pen) · 🟡 on the iPad (Pencil, finger drag from the sidebar) |
+| Wire tool: snap to pins, orthogonal routing, ties to both pins | ✅ e2e + router unit tests |
+| Wires follow moved, rotated and flipped parts; one undo step | ✅ unit tests (followWires/rewire) + e2e (move, rotate) |
+| Label… (designator + value), Rotate, Flip | ✅ e2e (label, rotate) · 🟡 Flip only in unit tests |
+| 15 templates: each validates, wires orthogonal and tied, parts on the grid; renumbering against parts in use; one undo | ✅ unit tests + e2e |
+| SVG export: symbols as transformed paths, labels as escaped `<text>`, junction dots, arrowheads; unknown symbol → placeholder box | ✅ unit tests + e2e (saved file) |
+| Light and dark: tiles, sidebar and symbols follow the theme | ✅ e2e screenshots in both schemes (`docs/screenshots/11-diagram.png`, `12-diagram-light.png`) |
+
+## 0.3.0: type, select, sticky notes, start from the iPad (Type tool removed in 0.4)
+
+| Item | Status |
+|---|---|
+| Type tool | removed in 0.4 (its texts and notes still render and edit) |
 | Edit a text by tapping it; emptying it removes it | ✅ e2e (edit replaces, no duplicate) · 🟡 removal by emptying only in code |
 | Sticky notes in the saved SVG (card behind glyph outlines) | ✅ unit test + e2e SVG check |
 | Select: lasso / tap pick, move, corner resize, duplicate, recolour, delete, Cmd+A | ✅ e2e for each · 🟡 on the iPad |
@@ -93,6 +126,8 @@ Last run details: `docs/e2e-last-run.json`, `docs/e2e-obsidian-last-run.json`. S
 | SVG renders in Live Preview and Reading view | ✅ |
 | Light and dark themes (auto ink) | ✅ pixel-sampled: ink brightness 192 on dark, 76 on light |
 | Edit drawing restores strokes; updates the same block (rev 2), no duplicates | ✅ |
+| **Edit on iPad** button when hovering a saved drawing (Live Preview and Reading view) opens it on the iPad; *Source missing* when the JSON is gone; setting to turn it off | ✅ real Obsidian e2e (real mouse hover + click, both views) · 🟡 *Source missing* and the setting only in code · 🟡 on the real iPad/PC |
+| Saved SVG flagged with `data-inkbridge-id`; a renamed picture is recognised by its flag (or the comment in older SVGs), renamed back after a question, then opened | ✅ unit tests (flag, old comment, not-ours) + real Obsidian e2e (rename → button → question → name back → opens; files unchanged after cancel) |
 | Note rename while drawing | ✅ session path follows; no unplaced drawing |
 | Multiple drawings in one note; typing around blocks while drawing | ✅ |
 | Displays without the plugin | 🟡 standard SVG + standard embed (by construction; not tested with the plugin disabled) |
@@ -127,7 +162,8 @@ Last run details: `docs/e2e-last-run.json`, `docs/e2e-obsidian-last-run.json`. S
 
 ## Not done / known gaps
 
-- ⬜ **Real iPad + Apple Pencil testing**: the whole manual checklist.
+- ⬜ **Real iPad + Apple Pencil testing**: the whole manual checklist, including the 0.4 diagram section (B4).
+- 🟡 Diagram tools on a real iPad: placing with the Pencil, dragging from the sidebar with a finger, wire snapping at iPad zoom levels.
 - ⬜ macOS testing (code is platform-neutral; the installer is PowerShell).
 - 🟡 Settings tab and status panel: written, but not exercised by automated tests.
 - 🟡 Plain HTTP is not encrypted by default (documented). HTTPS needs a certificate the iPad trusts.

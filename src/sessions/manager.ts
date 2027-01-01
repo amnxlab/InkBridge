@@ -163,7 +163,8 @@ export class SessionManager {
   }
 
   private async dispatch(c: ClientConn, msg: ClientMessage): Promise<void> {
-    if (msg.type === "AUTH" || msg.type === "HEARTBEAT" || msg.type === "RECOGNIZE" || msg.type === "DRAWING_REQUEST") return; // answered by the plugin (recognition, new drawing)
+    // Answered by the plugin (recognition, maths, new drawing).
+    if (msg.type === "AUTH" || msg.type === "HEARTBEAT" || msg.type === "RECOGNIZE" || msg.type === "RECOGNIZE_MATH" || msg.type === "RENDER_MATH" || msg.type === "INSERT_MATH" || msg.type === "DRAWING_REQUEST") return;
     const s = this.session;
 
     if (msg.type === "DRAWING_RESUME" && (!s || s.sessionId !== msg.sessionId)) {

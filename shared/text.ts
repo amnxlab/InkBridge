@@ -6,7 +6,7 @@
 // a small, seeded variation (size, tilt, baseline, spacing) so the line looks written by hand.
 // The seed is the stroke id, so the same text item always renders exactly the same way.
 import type { Font, Glyph, PathCommand } from "opentype.js";
-import type { Stroke } from "./drawing";
+import { notePad, type Stroke } from "./drawing";
 
 export const LINE_HEIGHT = 1.3;
 
@@ -56,6 +56,46 @@ function pathData(cmds: PathCommand[], T: (x: number, y: number) => [number, num
   return d;
 }
 
+/**
+ * Break text into lines no wider than maxW: at spaces where possible, inside a word only when the
+ * word alone is too wide. Existing line breaks are kept.
+ */
+export function wrapText(text: string, maxW: number, measure: (s: string) => number): string[] {
+  const out: string[] = [];
+  // A word wider than the card on its own: split it by characters, keep the rest as the line.
+  const breakLong = (line: string): string => {
+    while (measure(line.trimEnd()) > maxW && [...line.trimEnd()].length > 1) {
+      const chars = [...line];
+      let n = chars.length - 1;
+      while (n > 1 && measure(chars.slice(0, n).join("")) > maxW) n--;
+      out.push(chars.slice(0, n).join(""));
+      line = chars.slice(n).join("");
+    }
+    return line;
+  };
+  for (const para of text.split("\n")) {
+    let line = "";
+    for (const word of para.split(/(?<= )/)) {
+      const tryLine = line + word;
+      if (!line || measure(tryLine.trimEnd()) <= maxW) {
+        line = line ? tryLine : breakLong(tryLine);
+        continue;
+      }
+      out.push(line.trimEnd());
+      line = breakLong(word);
+    }
+    out.push(line.trimEnd());
+  }
+  return out;
+}
+
+/** The lines a text stroke shows: wrapped to the card for a sized sticky note, else as written. */
+export function textLines(s: Stroke, measure: (t: string) => number): string[] {
+  const text = s.text ?? "";
+  if (!s.note || s.nw === undefined) return text.split("\n");
+  return wrapText(text, Math.max(1, s.nw - 2 * notePad(s.size ?? 24)), measure);
+}
+
 /** Lay out a "text" stroke: pts[0..1] is the left end of the first line's baseline. */
 export function layoutText(s: Stroke, font: Font, humanize = true): TextLayout {
   const size = s.size ?? 24;
@@ -64,7 +104,18 @@ export function layoutText(s: Stroke, font: Font, humanize = true): TextLayout {
   const rand = seeded(s.id);
   const jitter = (amount: number) => (humanize ? (rand() - 0.5) * amount : 0);
   const phase = rand() * Math.PI * 2;
-  const lines = (s.text ?? "").split("\n");
+  const measure = (t: string) => {
+    let w = 0;
+    let prev: Glyph | null = null;
+    for (const ch of t) {
+      const g = font.charToGlyph(ch);
+      if (prev) w += font.getKerningValue(prev, g) * scale;
+      w += (g.advanceWidth ?? font.unitsPerEm * 0.5) * scale;
+      prev = g;
+    }
+    return w;
+  };
+  const lines = textLines(s, measure);
   let d = "";
   let maxW = 0;
   lines.forEach((line, li) => {
@@ -98,7 +149,7 @@ export function layoutText(s: Stroke, font: Font, humanize = true): TextLayout {
 /** Box of a text stroke when its font is not available (rough, used only for layout bounds). */
 export function estimateTextBox(s: Stroke): { x: number; y: number; w: number; h: number } {
   const size = s.size ?? 24;
-  const lines = (s.text ?? "").split("\n");
+  const lines = textLines(s, (t) => [...t].length * size * 0.5);
   const longest = Math.max(1, ...lines.map((l) => [...l].length));
   return { x: s.pts[0], y: s.pts[1] - size * 0.95, w: longest * size * 0.5, h: size * 1.25 + (lines.length - 1) * size * LINE_HEIGHT };
 }

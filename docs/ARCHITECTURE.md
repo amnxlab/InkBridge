@@ -8,7 +8,11 @@ InkBridge/
 │   ├── drawing.ts           drawing format, ids, validation, stroke ops
 │   ├── render.ts            perfect-freehand outlines → SVG path / Path2D; SVG exporter
 │   ├── text.ts fonts.ts     humanised text layout (opentype.js), bundled font registry
-│   └── protocol.ts          typed messages + validators for untrusted input
+│   ├── protocol.ts          typed messages + validators for untrusted input
+│   ├── math/                raster.ts (strokes → 384² model input), latex.ts (token decoding, LaTeX tidy),
+│   │                        outline.ts (MathJax SVG → one validated M/L/Q/C/Z path in em units)
+│   └── symbols/             diagram library: symbol definitions per category, search, templates,
+│                            geometry (placement matrix, ports, labels, wire router), wiring, drawing data
 ├── assets/fonts/            4 OFL handwriting fonts (Latin subset) + licences
 ├── src/                     Obsidian plugin (desktop only)
 │   ├── main.ts              plugin: settings, commands, server lifecycle, insertion, follow mode
@@ -24,11 +28,14 @@ InkBridge/
 │   │   └── markdown.ts      anchor search, embed insertion/removal (pure functions)
 │   ├── rendering/live-preview.ts   blob-URL swap of embedded images during a session
 │   ├── recognition/         Windows handwriting recognizer (PowerShell child process) + RECOGNIZE handler
-│   ├── settings/  ui/       settings tab, pairing/status/confirm/pick modals
-│   └── generated/assets.ts  the companion, inlined at build time
+│   ├── math/                core.ts (MathJax + ONNX Runtime Web, no messaging), worker.ts (the Web Worker),
+│   │                        engine.ts (worker lifecycle, queue, timeouts), model.ts (pinned download + hashes),
+│   │                        handler.ts (RECOGNIZE_MATH / RENDER_MATH)
+│   ├── settings/  ui/       settings tab, pairing/status/confirm/pick modals, the “Edit on iPad” button over saved drawings
+│   └── generated/           assets.ts (the companion, base64) and math-worker.ts (the worker bundle as text), built
 ├── companion/               iPad web app (served by the plugin)
 │   ├── index.html app.css sw.js
-│   └── src/ main.ts · canvas/board.ts · connection/{client,store}.ts
+│   └── src/ main.ts · canvas/board.ts · connection/{client,store}.ts · ui/{library,math-sheet,ink}.ts
 ├── scripts/                 build, icons, PoC server, installer
 └── tests/                   vitest (unit + integration), e2e (browser, real Obsidian)
 ```
@@ -61,6 +68,8 @@ Messages (protocol v1; all carry `v` and `type`):
 | | `DRAWING_SAVED {committed, rev}` | `committed:false` = autosaved draft |
 | | `DRAWING_ENDED {reason}`, `SESSION_STATE`, `SESSION_ERROR` | |
 | | `RECOGNIZED {requestId, ok, lines \| reason}` | lines → words → up to 6 candidates; `reason` = unavailable, busy or failed |
+
+Maths (0.4): iPad → PC `RECOGNIZE_MATH {requestId, strokes}` (numbers only, same limits as `RECOGNIZE`), `RENDER_MATH {requestId, tex}` (typed LaTeX, ≤ 1000 characters) and `INSERT_MATH {sessionId, tex}`; PC → iPad `MATH {requestId, ok, tex, d, w, h | reason, message}` (reason = setup, declined, busy, failed or invalid) and `MATH_INSERTED {ok, message}`. `WELCOME.features.math` shows the ∑ tool. Like `RECOGNIZE`, these are not session messages; the equation only becomes part of the drawing when the iPad sends the `math` stroke in a `STROKE_BATCH`.
 
 `WELCOME.features.recognize` tells the iPad whether to show the handwriting → text tool. Recognition is not part of a drawing session: the session manager ignores it, and the result only becomes ink when the iPad sends the text stroke in an ordinary `STROKE_BATCH`.
 
@@ -141,9 +150,27 @@ On commit, InkBridge checks that some note still embeds the id. It reads open ed
   - `"hl"`: highlighter, flat outline, drawn at 35 % opacity;
   - `"shape"`: a polyline (line, arrow, rectangle, ellipse) drawn as a stroked path of `width`;
   - `"text"`: `pts = [x, baselineY, 0]` plus `text`, `font` (`kalam`, `caveat`, `patrick-hand`, `indie-flower`) and `size`. Rendered by laying out glyphs from the bundled font with a per-letter variation seeded from the stroke id, so the same drawing always renders the same way, on the iPad and in the SVG.
+  - `"symbol"` (0.4): `pts = [cx, cy, 0]` plus `sym` (`"<category>.<slug>"`, stable forever), and optional `rot` (90/180/270), `flip`, `scale` (0.25–8), `label` and `value` (40 characters, one line). The symbol's outline comes from the library by id; a symbol unknown to the running version is drawn as a box with its id, so newer drawings never break older plugins.
+  - `"text"` with `note: true` is a sticky note: optional `fill` (`orange`, `pink`, `purple`, `blue`, `green`; none = yellow) and `nw` (card width, 60–4000; the text wraps to it). Older notes without `nw` size the card to the text.
+  - `"math"` (0.4): `pts = [left, top, 0]` plus `text` (the LaTeX, ≤ 1000 characters), `d` (the typeset outline: absolute `M L Q C Z` commands and numbers only, checked by regex, in em units with the origin at the top left), `dim` (`[w, h]` in em) and `size` (world units per em). The SVG draws it as one `<path>` with a `matrix(size 0 0 size left top)` transform, so it needs no fonts or MathJax to display.
+  - `"wire"` (0.4): an orthogonal polyline in `pts`, optional `from` / `to` (`{ id, port }`: the symbol and pin it is tied to) and `arrow` (1 end, 2 start, 3 both). Tied ends are re-routed when their symbol moves, turns or flips. Junction dots are computed, not stored.
 - Unknown kinds are rejected by validation.
 - SVG export: the viewBox is cropped to the ink with a 12-unit margin. Scale = `exportWidth / width`, so a full-width drawing is 680 px wide in the note, and a small sketch stays small.
 - *Auto* ink uses a CSS class with a `prefers-color-scheme` rule inside the SVG. In Obsidian it follows the theme (verified by pixel sampling in both themes).
+
+## Handwriting to maths
+
+- **Typesetting** (always available): MathJax 3 (TeX input with the ams, newcommand and boldsymbol packages; SVG output without a font cache) runs in a Web Worker. `outline.ts` flattens the SVG into one path: transforms applied, relative and shorthand commands made absolute, arcs turned into lines, `<rect>`/`<line>` included. Bad LaTeX throws (no red error box) and comes back as `invalid` with MathJax's message.
+- **Recognition** (after the download): the iPad sends the circled pen strokes. `raster.ts` draws them dark on white into a 384 × 384 square (letterboxed, ink width 8 % of the median stroke height, 2 × 2 supersampling), the pix2text-mfr encoder runs once, and the decoder runs greedily (up to 256 tokens). The byte-level tokens are decoded and tidied, then typeset as above.
+- **Worker:** `scripts/build.mjs` bundles `src/math/worker.ts` (MathJax, the ONNX Runtime Web JavaScript, our code) on its own and embeds it in `main.js` as text. The plugin starts it from a Blob URL as a module worker when maths is first used and stops it after 5 minutes idle. Obsidian's window is not cross-origin isolated, so the runtime uses one thread. Requests time out (typesetting 20 s, recognition 120 s); one recognition at a time per device.
+- **Model files** (`model.ts`): encoder, decoder and tokenizer from huggingface.co at a fixed commit, and `ort-wasm-simd-threaded.wasm` from jsDelivr at the exact `onnxruntime-web` version bundled. Each has a pinned size and SHA-256. They are fetched by the plugin once, right after it is installed (on the first start with *Handwriting to maths* on, the default), or when ∑ finds them missing; written as `.part`, checked, then renamed; a failure or cancel leaves nothing behind. At start-up only the sizes are checked. The plugin reads the files and hands their bytes to the worker; the worker itself fetches nothing.
+- **Add to note** (`INSERT_MATH`): the plugin puts a `$$` block after the drawing's embed (after any `$$` blocks already there), through the open editor if the note is open (the embed may not be saved yet), otherwise with `Vault.process`. Without the embed it goes at the end of the note. `$` is removed from the LaTeX.
+- `scripts/install.ps1` downloads the same pinned files (a unit test keeps the two lists equal) into `%LOCALAPPDATA%\InkBridge\math-model` and copies them into each vault's plugin folder, so a scripted install comes complete.
+- The PoC server runs the same `core.ts` in Node, so the browser end-to-end test exercises real typesetting and, with `--math-model`, real recognition.
+
+## Select (companion)
+
+The frame is the union of the picked items' boxes plus 8 px. Handles: four corners (uniform scale about the opposite corner; text sizes, note widths and symbol scale follow), four sides when every picked item is ink, a shape or a highlight (`stretchStrokes`, per axis), left and right for a lone sticky note (its `nw`; the edge on the other side stays put), and a round turn handle when anything picked is ink or a diagram part. Ink turns freely (snapping to 45° within 4°, Shift: 15°); parts and wires turn in quarter turns about the selection and wires re-route; text, notes and equations keep upright and move their middle along the turn. While dragging, only the picked items are re-drawn, from a cached preview; the rest of the page stays in the base layer. Each drag is one undo step.
 
 ## Multiple vaults
 
@@ -153,8 +180,9 @@ On commit, InkBridge checks that some note still embeds the id. It reads open ed
 
 ## Build
 
-`scripts/build.mjs` does three things:
+`scripts/build.mjs` does four things:
 
 1. Bundles the companion (esbuild, iife, Safari 15 target) and renders the PNG icons with no image tools.
 2. Inlines everything as base64 in `src/generated/assets.ts`.
-3. Bundles the plugin to a single CommonJS `dist/main.js` (about 1 MiB, including `ws`, `perfect-freehand`, `opentype.js` and the four fonts, which the plugin uses for the SVG and also serves to the iPad at `/fonts/`).
+3. Bundles the maths worker (esbuild, ES module, browser) and writes it as a string to `src/generated/math-worker.ts` (about 1.7 MiB, mostly MathJax).
+4. Bundles the plugin to a single CommonJS `dist/main.js` (about 3 MiB, including `ws`, `perfect-freehand`, `opentype.js`, the symbol library, the maths worker and the four fonts, which the plugin uses for the SVG and also serves to the iPad at `/fonts/`).

@@ -15,6 +15,9 @@ import { PROTOCOL_VERSION } from "../shared/protocol";
 import { WindowsInkRecognizer } from "../src/recognition/windows-ink";
 import { makeRecognizeHandler } from "../src/recognition/handler";
 import { FsHost } from "../tests/fs-host";
+import { insertMathBlock } from "../src/storage/markdown";
+import { makeMathHandler } from "../src/math/handler";
+import { loadRecognizer, makeTypesetter } from "../src/math/core";
 
 // The plugin calls window.setTimeout & co. (Obsidian always has a window); this dev server runs in plain Node.
 (globalThis as unknown as { window?: typeof globalThis }).window ??= globalThis;
@@ -40,6 +43,32 @@ async function main() {
   const recognizer = WindowsInkRecognizer.supported() ? new WindowsInkRecognizer((m) => console.log(m)) : null;
   const recognize = makeRecognizeHandler(() => recognizer, (m) => console.log(m));
 
+  // Maths: typesetting always works; recognition needs the model files (--math-model <folder> with
+  // encoder_model.onnx, decoder_model.onnx and tokenizer.json). Without them a request answers
+  // "setup", the same as the plugin before its one-time download.
+  const typeset = makeTypesetter();
+  const modelDir = arg("--math-model");
+  let readMath: ((strokes: number[][]) => Promise<string>) | null = null;
+  if (modelDir) {
+    const buf = async (f: string) => new Uint8Array(await fs.readFile(f)).buffer;
+    readMath = await loadRecognizer({
+      wasm: await buf(path.resolve("node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm")),
+      encoder: await buf(path.join(modelDir, "encoder_model.onnx")),
+      decoder: await buf(path.join(modelDir, "decoder_model.onnx")),
+      tokenizer: await fs.readFile(path.join(modelDir, "tokenizer.json"), "utf8"),
+    });
+    console.log("maths model loaded");
+  }
+  const math = makeMathHandler({
+    render: async (tex) => typeset(tex),
+    recognize: async (strokes) => typeset(await readMath!(strokes)),
+    modelState: async () => (readMath ? "ready" : "missing"),
+    enabled: () => true,
+    progress: () => 0,
+    startDownload: () => console.log("maths: the plugin would download the model now (run with --math-model <dir>)"),
+    log: (m) => console.log(m),
+  });
+
   const host = new FsHost(root);
   const store = new DeviceStore(arg("--store") ?? path.join(os.homedir(), ".inkbridge"));
   const manager = new SessionManager(host, { autosaveMs: 5000 });
@@ -59,7 +88,7 @@ async function main() {
   const server: InkServer = new InkServer({
     port, assets, store,
     hooks: {
-      welcome: (c) => ({ v: PROTOCOL_VERSION, type: "WELCOME", vault: arg("--vault-name") ?? "PoC vault", deviceName: c.deviceName ?? "", note: { name: path.basename(note), path: note }, session: manager.info, secure: false, defaults: { penWidth: 2.5, penColor: "auto", background: "grid", exportGrid: false }, features: { recognize: !!recognizer } }),
+      welcome: (c) => ({ v: PROTOCOL_VERSION, type: "WELCOME", vault: arg("--vault-name") ?? "PoC vault", deviceName: c.deviceName ?? "", note: { name: path.basename(note), path: note }, session: manager.info, secure: false, defaults: { penWidth: 2.5, penColor: "auto", background: "grid", exportGrid: false }, features: { recognize: !!recognizer, math: true } }),
       onAuthenticated: (c) => {
         log(`device connected: ${c.deviceName} from ${c.remote}`);
         if (flag("--auto-start") && !manager.active) void startNew();
@@ -68,6 +97,22 @@ async function main() {
         if (m.type === "RECOGNIZE") {
           log(`RECOGNIZE ${m.strokes.length} strokes`);
           return recognize(c, m);
+        }
+        if (m.type === "RECOGNIZE_MATH" || m.type === "RENDER_MATH") {
+          log(m.type);
+          return math(c, m);
+        }
+        if (m.type === "INSERT_MATH") {
+          const s = manager.info;
+          const reply = (ok: boolean, message: string) => c.send({ v: PROTOCOL_VERSION, type: "MATH_INSERTED", ok, message });
+          if (!s || s.sessionId !== m.sessionId || !s.note) return reply(false, "No open drawing to add it under.");
+          const file = path.join(root, s.note.path);
+          return fs.readFile(file, "utf8").then(async (text) => {
+            const r = insertMathBlock(text, s.drawingId, m.tex);
+            await fs.writeFile(file, r.text);
+            log(`INSERT_MATH → ${s.note!.path}`);
+            reply(true, r.underDrawing ? `Added under the drawing in ${s.note!.name}` : `Added at the end of ${s.note!.name}`);
+          });
         }
         if (m.type === "DRAWING_REQUEST") {
           log("DRAWING_REQUEST");

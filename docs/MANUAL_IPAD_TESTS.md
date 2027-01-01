@@ -44,15 +44,30 @@ Setup: install InkBridge in a **test vault first** (e.g. `.test-vault-obsidian`,
 - [ ] T7 The text in the Obsidian note looks the same as on the iPad, in light and dark theme.
 - [ ] T8 Several lines circled at once come out as several lines.
 
-## B3. Type, select and start from the iPad (0.3)
-- [ ] B3-1 Type tool: tap the page with the Pencil, then with a finger. The keyboard appears both times and the text box sits where you tapped.
-- [ ] B3-2 Type a few words, change font and size, turn on **Sticky note**, tap **Done**. The text matches what was in the box, in the note too.
-- [ ] B3-3 Tap the text with the Type tool, change it, tap **Done**. Empty it and tap **Done**: it is removed. Undo brings it back.
-- [ ] B3-4 With the keyboard up, the typing bar stays visible above it, and the text box follows when you pan or zoom.
-- [ ] B3-5 Write in the text box with the Pencil (iPadOS Scribble). Note whether Scribble turns it into text.
-- [ ] B3-6 Select tool: circle some ink, drag it, resize it from the corner dot, recolour, duplicate, delete. Each is one undo step and shows in Obsidian.
+## B3. Start from the iPad (0.3)
 - [ ] B3-7 On the waiting screen, tap **New drawing here**. A drawing starts at the cursor in Obsidian. Try it with a drawing already open on the computer: it is refused with a message.
 - [ ] B3-8 **⋯ → Finish and start the next drawing**: the first is saved and the next opens just below it.
+
+## B4. Engineering diagrams (0.4)
+- [ ] B4-1 ⋯ → **Library** opens the sidebar. In landscape the page moves over; in portrait the sidebar floats over the page. <kbd>L</kbd> (keyboard) toggles it.
+- [ ] B4-2 Search "resistor", switch **IEC** / **ANSI**: the list changes. Scroll the list with a finger.
+- [ ] B4-3 Tap a symbol, then tap the page with the Pencil: it lands there, numbered (R1). Tap a symbol, then tap the page with a finger: same.
+- [ ] B4-4 Drag a symbol with a finger from the sidebar sideways onto the page: a faint copy follows and it lands where you let go.
+- [ ] B4-5 Wire tool: drag from a pin of one part to a pin of another. Pins light up near the Pencil, the wire has right angles, and it shows in Obsidian.
+- [ ] B4-6 Move a part with Select: its wires follow. **Rotate** and **Flip**: the wires stay on their pins. Undo takes each step back.
+- [ ] B4-7 **Label…**: set a value ("4.7 kΩ"). The keyboard does not cover the panel. The value shows next to the part in Obsidian.
+- [ ] B4-8 Templates: place the voltage divider twice. The second copy's designators move on (R3, R4 …), and Undo removes a whole copy at once.
+- [ ] B4-9 Finish: the SVG in the note shows the symbols and labels in light and dark theme. *Edit drawing* brings back parts and wires that still follow when moved.
+
+## B5. Select, sticky notes and handwriting to maths (0.4)
+- [ ] B5-1 Select: tap a stroke, then circle several. The frame and its handles are easy to hit with the Pencil and with a finger. Corner handle resizes, side handle stretches ink, the round handle turns it (45° steps feel natural). Each is one undo step and shows in Obsidian.
+- [ ] B5-2 Double-tap a text, a sticky note, an equation and a part: each opens its editor. With a hardware keyboard, <kbd>Shift</kbd>+tap adds and removes items.
+- [ ] B5-3 The selection bar never covers the frame or the toolbar, in portrait and landscape, and only shows buttons that fit what is picked.
+- [ ] B5-4 Library → **Notes**: place a note with the Pencil and with a finger, write with the on-screen keyboard (the panel stays above it), recolour it, widen it with a side handle (the text re-wraps), move it.
+- [ ] B5-5 Obsidian: right after installing, a notice shows the maths model downloading and then says it is ready (no question). Circling an equation with ∑ reads it. Note the time for the first and the next equations: ______
+- [ ] B5-6 **Accuracy with real handwriting** (the model has only been measured on synthetic strokes). Write each with the Pencil, circle it with ∑, and note whether the LaTeX was exact, needed a small fix, or was wrong: `x^2+y^2=r^2` ___ · `\frac{a+b}{c}` ___ · `\int_0^1 x\,dx` ___ · `\frac{dy}{dx}` ___ · `\alpha+\beta=\gamma` ___ · `\sqrt{x+1}` ___ · `x_1+x_2` ___ · a 2 × 2 matrix ___ · `V=IR` ___ · `\sum_{n=1}^{N} a_n` ___
+- [ ] B5-7 Correct a misread with the keys and the keyboard; the preview follows. **Replace with equation** puts it where the ink was, about as tall; Undo brings the ink back. **Add to note** adds the `$$` block under the drawing and Obsidian renders it.
+- [ ] B5-8 Finish: the equation in the note's SVG looks right in light and dark theme.
 
 ## C. Obsidian integration (core acceptance scenario)
 - [ ] C1 Open `sample_note.md`, cursor under *Sketch here*, press **Ctrl+Alt+I**.
@@ -60,6 +75,7 @@ Setup: install InkBridge in a **test vault first** (e.g. `.test-vault-obsidian`,
 - [ ] C3 Draw a two-bit register. Each stroke appears in the Obsidian note within about 0.5 s (live preview, dashed outline).
 - [ ] C4 Finish. "Saved to Obsidian ✓" appears; `ink_<id>.json` and `.svg` are in `Attachments/InkBridge/`.
 - [ ] C5 Cursor on the drawing → *InkBridge: Edit drawing*. The iPad shows the same strokes. Change them, Finish: the same block updates and no new files appear.
+- [ ] C5b Hover the drawing in the note (Live Preview, then Reading view): **Edit on iPad** appears over its top-left corner, clear of Obsidian's own image buttons. Click it: the iPad opens the drawing with the same strokes. Rename the SVG in the file list, hover it again and click: Obsidian asks to rename it back; accept, and it opens on the iPad.
 - [ ] C6 Close and reopen Obsidian: the drawing is still shown and still editable.
 - [ ] C7 Switch notes while drawing: the iPad keeps the pinned note, and the ink goes to the original note.
 - [ ] C8 Light and dark theme: *Auto* ink is readable in both.

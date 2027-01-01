@@ -41,6 +41,11 @@ export class ObsidianHost implements DrawingHost {
     return moved && moved.name === name ? moved : null;
   }
 
+  /** Whether ink_<id>.json, the editable source, is in the vault (in the folder or moved elsewhere). */
+  hasSource(id: string): boolean {
+    return this.find(id + ".json") !== null;
+  }
+
   svgFile(id: string): TFile | null {
     return this.find(id + ".svg");
   }

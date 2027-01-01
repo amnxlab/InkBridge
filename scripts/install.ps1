@@ -9,6 +9,10 @@
 
 .NOTES
   Copies dist\main.js, manifest.json and styles.css to <vault>\.obsidian\plugins\inkbridge\.
+  Also puts the handwriting-to-maths model (134 MB, pinned files, SHA-256 checked) in the plugin's
+  math\ folder. It is downloaded once to %LOCALAPPDATA%\InkBridge\math-model and copied from there to
+  every vault. -NoMath skips it (the plugin then downloads it itself when it starts, unless
+  handwriting to maths is turned off in its settings).
   Keeps the vault's existing InkBridge settings (data.json). Never touches notes.
   Paired iPads are stored per computer (%USERPROFILE%\.inkbridge), so a device paired
   once works in every vault.
@@ -21,6 +25,7 @@ param(
   [int]$Port,
   [switch]$Enable,
   [switch]$Hotkey,
+  [switch]$NoMath,
   [string]$Dist
 )
 $ErrorActionPreference = "Stop"
@@ -43,6 +48,49 @@ foreach ($f in $files) {
 }
 $version = (Read-Json (Join-Path $Dist "manifest.json")).version
 
+# The maths model: the same files, versions and hashes as src\math\model.ts (a unit test keeps them in step).
+$HF = "https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/1cef9f0bdcd6a4c63df7de1311fb0894593340cc"
+$ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist"
+$MathFiles = @(
+  @{ name = "encoder_model.onnx"; url = "$HF/encoder_model.onnx"; bytes = 87510770; sha256 = "080a3f660f08bc9ebcacdd96e34be6b6400f8c7e62d7cd0dd8251badc37f610b" },
+  @{ name = "decoder_model.onnx"; url = "$HF/decoder_model.onnx"; bytes = 32026253; sha256 = "917deb98e91a0453c5f234f58a0f32f9fb037de8527c7eb4ed394daf9e692f2a" },
+  @{ name = "tokenizer.json"; url = "$HF/tokenizer.json"; bytes = 113168; sha256 = "4ffbeb2143e6a38324bb6111b7a8109530d38a076a8439aa5777535f0a32758a" },
+  @{ name = "ort-wasm-simd-threaded.wasm"; url = "$ORT/ort-wasm-simd-threaded.wasm"; bytes = 14848852; sha256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d" }
+)
+function Test-MathFile([string]$Path, $File) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
+  if ((Get-Item -LiteralPath $Path).Length -ne $File.bytes) { return $false }
+  return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower() -eq $File.sha256
+}
+function Get-MathModel {
+  # Downloads what the cache is missing; a file whose size or hash is wrong is deleted, never used.
+  $cache = Join-Path $env:LOCALAPPDATA "InkBridge\math-model"
+  New-Item -ItemType Directory -Force -Path $cache | Out-Null
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  $old = $ProgressPreference; $ProgressPreference = "SilentlyContinue"   # the progress bar makes PS 5.1 downloads very slow
+  try {
+    foreach ($f in $MathFiles) {
+      $dst = Join-Path $cache $f.name
+      if (Test-MathFile $dst $f) { continue }
+      Write-Host ("  maths model: downloading {0} ({1:N1} MB)" -f $f.name, ($f.bytes / 1MB))
+      $part = "$dst.part"
+      Invoke-WebRequest -Uri $f.url -OutFile $part -UseBasicParsing
+      if (-not (Test-MathFile $part $f)) { Remove-Item -LiteralPath $part -Force; throw "$($f.name): size or SHA-256 does not match the pinned file. Nothing was installed for maths; the plugin will try again itself." }
+      Move-Item -LiteralPath $part -Destination $dst -Force
+    }
+  } finally { $ProgressPreference = $old }
+  return $cache
+}
+function Install-MathModel([string]$Target) {
+  $dir = Join-Path $Target "math"
+  $missing = @($MathFiles | Where-Object { -not (Test-MathFile (Join-Path $dir $_.name) $_) })
+  if ($missing.Count -eq 0) { Write-Host "  maths model: already installed"; return }
+  $cache = Get-MathModel
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($f in $missing) { Copy-Item -LiteralPath (Join-Path $cache $f.name) -Destination (Join-Path $dir $f.name) -Force }
+  Write-Host "  maths model -> $dir"
+}
+
 function Install-InkBridge([string]$VaultPath, [bool]$IsUpdate) {
   $obs = Join-Path $VaultPath ".obsidian"
   if (-not (Test-Path -LiteralPath $obs)) { throw "$VaultPath is not an Obsidian vault (no .obsidian folder). Open it in Obsidian once first." }
@@ -50,6 +98,9 @@ function Install-InkBridge([string]$VaultPath, [bool]$IsUpdate) {
   New-Item -ItemType Directory -Force -Path $target | Out-Null
   foreach ($f in $files) { Copy-Item -LiteralPath (Join-Path $Dist $f) -Destination (Join-Path $target $f) -Force }
   Write-Host "InkBridge $version -> $target"
+  if (-not $NoMath) {
+    try { Install-MathModel $target } catch { Write-Host "  maths model NOT installed: $($_.Exception.Message)" -ForegroundColor Yellow }
+  }
   if ($IsUpdate) { return }
 
   # Per-vault settings (only the keys given; everything else keeps its current value)

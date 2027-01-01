@@ -1,5 +1,6 @@
 import { App, Notice, PluginSettingTab, type SettingDefinitionItem } from "obsidian";
 import type InkBridgePlugin from "../main";
+import { MODEL_BYTES, MODEL_HOSTS } from "../math/model";
 import { PairingModal } from "../ui/modals";
 import { safeFolder, type InkBridgeSettings } from "./settings";
 
@@ -167,6 +168,11 @@ export class InkBridgeSettingTab extends PluginSettingTab {
             control: { type: "number", key: "exportWidth", min: 200, max: 3000, step: 1 },
           },
           {
+            name: "Edit button on drawings",
+            desc: "Hovering a drawing in a note shows “Edit on iPad”, which opens it on the iPad with its original strokes. Right-click → Edit drawing on the iPad always works too.",
+            control: { type: "toggle", key: "editButton" },
+          },
+          {
             name: "Autosave interval (seconds)",
             desc: "How often an unfinished drawing is saved as a draft and its SVG refreshed.",
             render: (setting) => {
@@ -185,6 +191,40 @@ export class InkBridgeSettingTab extends PluginSettingTab {
               ? "Shows the Aa tool on the iPad: circle handwriting and it is redrawn as neat handwritten text. Uses the recognizer built into Windows, offline, on this computer. Reconnect the iPad after changing this."
               : "Needs Obsidian on Windows (it uses the recognizer built into Windows). Not available on this computer.",
             control: { type: "toggle", key: "recognition", disabled: !windows },
+          },
+          {
+            name: "Handwriting to maths (LaTeX)",
+            desc: this.mathDesc(),
+            render: (setting) => {
+              const m = p.mathModel;
+              setting.addToggle((t) => t.setValue(p.settings.mathRecognition).onChange(async (on) => {
+                p.settings.mathRecognition = on;
+                await p.saveSettings();
+                if (on) void p.downloadMath();
+                else m.cancel();
+                this.update();
+              }));
+              if (m.state === "ready") {
+                setting.addButton((b) => b.setButtonText("Remove model").setDestructive().onClick(async () => {
+                  await m.remove();
+                  new Notice("InkBridge: maths model removed.");
+                  this.update();
+                }));
+              } else if (m.state === "downloading") {
+                setting.addButton((b) => b.setButtonText("Cancel download").onClick(() => m.cancel()));
+              } else {
+                setting.addButton((b) => b.setButtonText(`Download now (${Math.round(MODEL_BYTES / 1_000_000)} MB)`).setDisabled(!p.settings.mathRecognition).onClick(() => {
+                  void p.downloadMath();
+                }));
+              }
+              // Redraw when the model's state changes (not on every progress tick).
+              const shown = m.state;
+              const off = m.on(() => {
+                if (m.state === shown) return;
+                off();
+                window.setTimeout(() => this.update(), 0);
+              });
+            },
           },
         ],
       },
@@ -226,6 +266,19 @@ export class InkBridgeSettingTab extends PluginSettingTab {
         ],
       },
     ];
+  }
+
+  private mathDesc(): string {
+    const m = this.plugin.mathModel;
+    const what = "The ∑ tool on the iPad: circle a handwritten equation and get LaTeX you can edit, place in the drawing or add to the note. Typing LaTeX always works. Reading handwriting needs a recognition model (pix2text-mfr, MIT) that runs offline on this computer.";
+    const where = `It is downloaded automatically, once, right after InkBridge is installed (${Math.round(MODEL_BYTES / 1_000_000)} MB from ${MODEL_HOSTS.join(" and ")}, pinned versions, SHA-256 checked) and kept in ${m.dir}. Turn this off to stop or skip the download.`;
+    const state =
+      m.state === "ready" ? "Installed." :
+      m.state === "downloading" ? `Downloading… ${Math.round(m.progress * 100)}%` :
+      m.state === "broken" ? "Some files are missing: download again to repair." :
+      !this.plugin.settings.mathRecognition ? "Off." :
+      `Not installed yet${m.error ? ` (last attempt: ${m.error})` : ""}.`;
+    return `${what} ${where} ${state}`;
   }
 
   private devicesKey(): string {

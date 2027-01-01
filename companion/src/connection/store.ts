@@ -18,7 +18,9 @@ export interface LocalSession {
   outbox: { seq: number; ops: StrokeOp[] }[];
 }
 
-export type Tool = "pen" | "hl" | "eraser" | "shape" | "text" | "select" | "type";
+export type Tool = "pen" | "hl" | "eraser" | "shape" | "text" | "math" | "select" | "wire";
+/** Every tool name a saved preference may hold (older versions also had "type"). */
+export const TOOLS: readonly Tool[] = ["pen", "hl", "eraser", "shape", "text", "math", "select", "wire"];
 export type ShapeKind = "line" | "arrow" | "rect" | "ellipse";
 /** Tools that put ink down; each remembers its own colour and thickness. */
 export type InkTool = "pen" | "hl" | "shape";
@@ -36,9 +38,13 @@ export interface Prefs {
   recent?: string[];
   shape?: ShapeKind;
   font?: FontId;
-  /** Type tool: last text size and whether new text goes on a sticky note. */
-  typeSize?: number;
-  typeNote?: boolean;
+  /** Symbol library: open or closed, the shelf shown, the drawing standard, recently placed symbols. */
+  library?: boolean;
+  libShelf?: string;
+  libStd?: "" | "IEC" | "ANSI";
+  recentSymbols?: string[];
+  /** Wire tool: arrowheads on new wires. */
+  wireArrow?: 0 | 1 | 3;
 }
 
 const K_DEV = "inkbridge.device";

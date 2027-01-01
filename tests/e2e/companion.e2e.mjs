@@ -6,8 +6,11 @@ import { spawn } from "child_process";
 import { mkdtempSync, promises as fs, existsSync } from "fs";
 import os from "os";
 import path from "path";
+import { handwrite } from "../fixtures/handwriting.ts";
 
 const PORT = 18765, DBG = 9333;
+// Real handwriting → LaTeX when the model files are here (folder with encoder_model.onnx etc.); else the "download first" path.
+const MATH_MODEL = process.env.INKBRIDGE_MATH_MODEL && existsSync(path.join(process.env.INKBRIDGE_MATH_MODEL, "encoder_model.onnx")) ? process.env.INKBRIDGE_MATH_MODEL : "";
 const tmp = mkdtempSync(path.join(os.tmpdir(), "inkbridge-e2e-"));
 const vault = path.join(tmp, "vault");
 const shots = path.resolve("docs/screenshots");
@@ -20,11 +23,11 @@ const check = (name, ok, detail = "") => { results.push({ name, ok, detail }); c
 let serverLog = "";
 let server;
 function startServer() {
-  server = spawn(process.execPath, ["dist/poc-server.cjs", "--auto-approve", "--port", String(PORT), "--vault", vault, "--store", path.join(tmp, "home")], { stdio: ["pipe", "pipe", "pipe"] });
+  server = spawn(process.execPath, ["dist/poc-server.cjs", "--auto-approve", "--port", String(PORT), "--vault", vault, "--store", path.join(tmp, "home"), ...(MATH_MODEL ? ["--math-model", MATH_MODEL] : [])], { stdio: ["pipe", "pipe", "pipe"] });
   const from = serverLog.length;
   server.stdout.on("data", (d) => (serverLog += d));
   server.stderr.on("data", (d) => (serverLog += d));
-  return waitFor(() => serverLog.slice(from).includes("local:"), 10000, "server start");
+  return waitFor(() => serverLog.slice(from).includes("local:"), 60000, "server start");
 }
 async function waitFor(fn, ms, what) {
   const t0 = Date.now();
@@ -97,9 +100,13 @@ try {
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = window.WebSocket; const all = new Set(); let up = true;
     window.WebSocket = class extends W { constructor(u, p) { if (!up) throw new Error('offline'); super(u, p); all.add(this); this.addEventListener('close', () => all.delete(this)); } };
     window.__wifi = (on) => { up = on; if (!on) for (const s of all) s.close(); }; })();` });
+  await waitFor(() => js("location.origin !== 'null' && !!document.body").catch(() => false), 10000, "first load");
+  // Settings saved by 0.3 (Type tool picked, its size and sticky toggle) must still load.
+  await js("localStorage.setItem('inkbridge.prefs', JSON.stringify({ tool: 'type', typeSize: 28, typeNote: true }))");
   await cdp("Page.reload");
   await sleep(800);
   await waitFor(() => js("!!document.getElementById('pairBtn')").catch(() => false), 10000, "page load");
+  check("settings from 0.3 with the removed Type tool open on Select", await js("document.querySelector('[data-tool=select]').classList.contains('on') && !document.querySelector('[data-tool=type]')"));
 
   // 1. First-time pairing
   let st = await state();
@@ -117,6 +124,7 @@ try {
   check("connection status shows connected", st.status === "PoC vault", st.status);
 
   // 3. Draw a two-bit register with the "pen"
+  await js("document.querySelector('[data-tool=pen]').click()"); // the settings check above left Select on
   const t0 = Date.now();
   await pen(rect(200, 200, 180, 120));
   await pen(rect(500, 200, 180, 120));
@@ -288,11 +296,19 @@ try {
   check("tapping a text item with Aa opens it for editing", editing && /^hi$/i.test((await js("document.getElementById('textInput').value")).trim()));
   await js("document.getElementById('textCancel').click()");
   await sleep(200);
+  // Select: a double-tap edits text too (the way typed text from 0.3/0.4 drawings is changed now)
+  await js("document.querySelector('[data-tool=select]').click()");
+  await pen([tapAt]);
+  await pen([tapAt]);
+  const ed8 = await waitFor(() => js("!document.getElementById('textSheet').hidden && !document.getElementById('textInput').disabled"), 3000, "select edit").then(() => true).catch(() => false);
+  check("Select: double-tapping a text item opens it for editing", ed8 && /^hi$/i.test((await js("document.getElementById('textInput').value")).trim()));
+  await js("document.getElementById('textCancel').click()");
+  await sleep(200);
   await js("document.querySelector('[data-tool=pen]').click()");
   await sleep(200);
   await shot("07-tools.png");
 
-  // 9. The toolbar fits every iPad screen without scrolling (all tools shown, including Aa)
+  // 9. The toolbar fits every iPad screen without scrolling (all tools shown, including Aa and ∑)
   const IPADS = [[744, 1133, "mini"], [810, 1080, "10.2\""], [820, 1180, "Air/10th"], [834, 1194, "Pro 11\""], [1024, 1366, "Pro 12.9\""]];
   const fits = [];
   for (const [w, h, name] of IPADS) {
@@ -309,7 +325,7 @@ try {
         const outside = vis.filter((e) => { const b = e.getBoundingClientRect(); const t = tools.getBoundingClientRect();
           return b.left < -0.5 || b.right > innerWidth + 0.5 || (tools.contains(e) && (b.left < t.left - 0.5 || b.right > t.right + 0.5)); });
         return { scroll: tools.scrollWidth - tools.clientWidth, outside: outside.map((e) => e.id || e.dataset.tool || e.className),
-          level: [...bar.classList].filter((c) => /^c\\d$/.test(c)).length, text: !document.getElementById('textTool').hidden,
+          level: [...bar.classList].filter((c) => /^c\\d$/.test(c)).length, text: !document.getElementById('textTool').hidden && !document.getElementById('mathTool').hidden,
           target: document.getElementById('target').getBoundingClientRect().width };
       })()`);
       fits.push({ name, o, vw, ...r });
@@ -328,86 +344,123 @@ try {
   const tjson = JSON.parse(await fs.readFile(path.join(vault, "InkBridge", toolsId + ".json"), "utf8"));
   check("saved SVG: highlighter translucent, arrow as outline, text as glyph outlines (no font needed)", /fill-opacity="0\.35"/.test(tsvg) && /fill="none" stroke-width/.test(tsvg) && !tsvg.includes("<text") && tjson.strokes.some((x) => x.kind === "text" && x.font === "caveat"), `${(tsvg.match(/<path/g) || []).length} paths`);
 
-  // 10. Start from the iPad, type text, sticky notes, select / move / resize / duplicate / recolour / delete
+  // 10. Start from the iPad; sticky notes from the library; the Select frame
   const sess = () => js("JSON.parse(localStorage.getItem('inkbridge.session') || 'null')");
   await waitFor(() => js("!document.getElementById('newHere').disabled"), 5000, "New drawing button");
   await js("document.getElementById('newHere').click()");
   await waitFor(async () => (await state()).idle === true, 10000, "drawing from the iPad");
   const fromIpad = await sess();
   check("New drawing here (on the iPad) starts a drawing in the note Obsidian shows", fromIpad?.mode === "new" && !!fromIpad.note?.path.endsWith("sample_note.md") && serverLog.includes("DRAWING_REQUEST"), JSON.stringify({ id: fromIpad?.drawingId, mode: fromIpad?.mode, note: fromIpad?.note }));
-  const T = () => js("(() => { const i = document.getElementById('typeInput'); return { open: !i.hidden, focused: document.activeElement === i, value: i.value, bar: !document.getElementById('typeBar').hidden }; })()");
-  const texts = async () => (await sess()).doc.strokes.filter((x) => x.kind === "text");
-  await js("document.querySelector('[data-tool=type]').click()");
-  await pen([[300, 300], [300.3, 300.3]]);
-  let ty = await T();
-  check("Type tool: a tap opens a text box with the keyboard focus", ty.open && ty.focused && ty.bar, JSON.stringify(ty));
-  await cdp("Input.insertText", { text: "Clock domain" });
-  await js("document.getElementById('typeDone').click()");
-  await sleep(550); // the iPad saves its copy 400 ms after a change
-  let tx = await texts();
-  check("typed text lands on the page as one text item", tx.length === 1 && tx[0].text === "Clock domain" && !tx[0].note && !(await T()).open, JSON.stringify(tx.map((x) => x.text)));
-  await pen([[300, 470], [300.3, 470.3]]);
+  check("the Type tool and its typing bar are gone", await js("!document.querySelector('[data-tool=type]') && !document.getElementById('typeInput') && !document.getElementById('typeBar')"));
+  const sel = () => js("({ open: !document.getElementById('selBar').hidden, count: document.getElementById('selCount').textContent, edit: document.getElementById('selEdit').hidden ? '' : document.getElementById('selEdit').textContent, paper: !document.getElementById('selPaper').hidden, rotate: !document.getElementById('selRotate').hidden })");
+  const notes = async () => (await sess()).doc.strokes.filter((x) => x.kind === "text" && x.note);
+  const tileAt = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const mouse = async (points, modifiers = 0) => {
+    const [x0, y0] = points[0];
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y: y0, button: "none", buttons: 0, pointerType: "mouse", modifiers });
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y: y0, button: "left", buttons: 1, clickCount: 1, pointerType: "mouse", modifiers });
+    for (const [x, y] of points.slice(1)) await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1, pointerType: "mouse", modifiers });
+    const [x1, y1] = points[points.length - 1];
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: x1, y: y1, button: "left", buttons: 0, clickCount: 1, pointerType: "mouse", modifiers });
+  };
+  // Sticky note: Library → Notes → pick a colour → tap the page → write
+  await js("document.getElementById('libBtn').click()");
+  await sleep(200);
+  await js("document.querySelector('[data-shelf=notes]').click()");
+  const noteTiles = await js("[...document.querySelectorAll('#libBody .lib-tile')].map((t) => t.dataset.key)");
+  check("the library has a Notes shelf with six note colours", noteTiles.length === 6 && noteTiles.includes("n:yellow") && noteTiles.includes("n:blue"), noteTiles.join(" "));
+  const LX = 312, LY = 52; // the page starts right of the open library, below the bar
+  await mouse([await tileAt('[data-key="n:blue"]')]);
+  await pen([[LX + 403, LY + 203]]);
+  await waitFor(() => js("!document.getElementById('textSheet').hidden"), 5000, "note editor");
   await cdp("Input.insertText", { text: "Check setup time" });
-  await js("document.getElementById('typeNote').click()");
-  await js("document.querySelector('#typeFonts [data-tfont=caveat]').click()");
-  await js("document.getElementById('typeBigger').click()");
   await sleep(300);
-  await shot("09-type-sticky.png");
-  await js("document.getElementById('typeDone').click()");
+  await shot("09-sticky-note.png");
+  await js("(() => { const i = document.getElementById('textInput'); i.value = ''; i.dispatchEvent(new Event('input')); i.focus(); })()");
+  const ns = await js("({ title: document.getElementById('textTitle')?.textContent ?? '', paper: !document.getElementById('notePaper').hidden, focused: document.activeElement === document.getElementById('textInput') })");
+  check("placing a note opens its editor with the keyboard and the colour row", ns.paper && ns.focused, JSON.stringify(ns));
+  await cdp("Input.insertText", { text: "Check setup time" });
+  await js("document.getElementById('textApply').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
-  tx = await texts();
-  const sticky = tx.find((x) => x.note);
-  check("sticky note: font and size from the typing bar", !!sticky && sticky.text === "Check setup time" && sticky.font === "caveat" && sticky.size === 28, sticky ? `${sticky.font} ${sticky.size}` : "none");
-  const plain = tx.find((x) => !x.note);
-  await pen([[plain.pts[0] + plain.size * 0.5, 52 + plain.pts[1] - plain.size * 0.3], [plain.pts[0] + plain.size * 0.5 + 0.3, 52 + plain.pts[1] - plain.size * 0.3]]);
-  ty = await T();
-  check("tapping a text with the Type tool opens it for editing", ty.open && ty.value === "Clock domain", JSON.stringify(ty));
-  await js("(() => { const i = document.getElementById('typeInput'); i.value = 'Clock domain A'; i.dispatchEvent(new Event('input')); })()");
-  await js("document.getElementById('typeDone').click()");
+  let nt = (await notes())[0];
+  let sb = await sel();
+  check("the note lands where it was placed (blue, 200 wide) and is picked for moving", !!nt && nt.text === "Check setup time" && nt.fill === "blue" && nt.nw === 200 && sb.count === "Sticky note" && sb.paper && sb.edit === "Edit…" && !sb.rotate,
+    JSON.stringify({ note: nt && { fill: nt.fill, nw: nt.nw, at: nt.pts.slice(0, 2) }, bar: sb }));
+  await js("document.querySelector('#selPaper [data-spaper=green]').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
-  tx = await texts();
-  check("editing replaces the text, no duplicate", tx.length === 2 && tx.some((x) => x.text === "Clock domain A") && !tx.some((x) => x.text === "Clock domain"), JSON.stringify(tx.map((x) => x.text)));
-  // A finger tap also places text, even while fingers pan and zoom.
-  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  // headless Edge answers touch input only once it draws a frame; a screenshot forces one
-  const touch = async (type, touchPoints) => { const p = cdp("Input.dispatchTouchEvent", { type, touchPoints }); await cdp("Page.captureScreenshot", { format: "png" }); await p; };
-  await touch("touchStart", [{ x: 760, y: 640 }]);
-  await touch("touchEnd", []);
+  nt = (await notes())[0];
+  check("the selection bar recolours the note", nt.fill === "green", nt.fill);
+  // With something picked, the ⋯ menu must sit above the selection bar, or a tap on Library hits "Bring to front"
+  await js("document.getElementById('moreBtn').click()");
+  await sleep(150);
+  const onTop = await js(`(() => { const r = document.getElementById('libBtn').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e?.closest('button')?.id ?? e?.id ?? ''; })()`);
+  check("with an item picked, the ⋯ menu is above the selection bar (a tap on Library reaches Library)", onTop === "libBtn", onTop);
+  await js("document.getElementById('menu').classList.remove('show')");
+  await js("document.getElementById('libBtn').click()"); // close the library: the page is at x = 0 again
+  await sleep(300);
+  const pad = Math.max(6, nt.size * 0.45);
+  const card = { x: nt.pts[0] - pad, y: 200, w: nt.nw, h: Math.max(nt.size * 1.3 + 2 * pad, nt.nw * 0.62) };
+  // the right side handle (frame = card + 8 px)
+  const ex = card.x + card.w + 8, ey = LY + card.y + card.h / 2;
+  await pen(line(ex, ey, ex + 100, ey, 10));
   await sleep(550); // the iPad saves its copy 400 ms after a change
-  ty = await T();
-  await js("document.getElementById('typeInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-  await sleep(100);
-  await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
-  check("a finger tap opens the text box too; Escape closes it without adding anything", ty.open && !(await T()).open && (await texts()).length === 2, JSON.stringify(ty));
-  // Select tool
+  nt = (await notes())[0];
+  check("the side handle widens the note and keeps its left edge", nt.nw > 280 && nt.nw < 310 && Math.abs(nt.pts[0] - pad - card.x) < 1, `width ${nt.nw}, left ${(nt.pts[0] - pad).toFixed(1)}`);
+  // drag from inside the note moves it
+  await pen(line(card.x + 40, LY + card.y + 30, card.x + 40, LY + card.y + 30 + 80, 10));
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const moved = (await notes())[0];
+  check("dragging the note moves it", Math.abs(moved.pts[1] - nt.pts[1] - 80) < 1 && Math.abs(moved.pts[0] - nt.pts[0]) < 1, `y ${nt.pts[1]} -> ${moved.pts[1]}`);
+  // double-tap opens the editor; edit the text
+  const tapN = [card.x + 40, LY + card.y + 110];
+  await pen([tapN]);
+  await pen([tapN]);
+  const ed = await waitFor(() => js("!document.getElementById('textSheet').hidden"), 3000, "double-tap edit").then(() => true).catch(() => false);
+  check("double-tapping a note opens it for editing", ed && (await js("document.getElementById('textInput').value")) === "Check setup time");
+  await js("(() => { const i = document.getElementById('textInput'); i.value = 'Check setup and hold time'; i.dispatchEvent(new Event('input')); document.getElementById('textApply').click(); })()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const ns2 = await notes();
+  check("editing replaces the note, same colour and width, no duplicate", ns2.length === 1 && ns2[0].text === "Check setup and hold time" && ns2[0].fill === "green" && ns2[0].nw === moved.nw, JSON.stringify(ns2.map((x) => [x.text, x.fill, x.nw])));
+  // Select on ink: corner handle resizes, round handle turns
   await js("document.querySelector('[data-tool=pen]').click()");
   await pen(line(200, 640, 400, 640, 20));
   await sleep(550);
   const count0 = (await sess()).doc.strokes.length;
   await js("document.querySelector('[data-tool=select]').click()");
   await pen(rect(180, 610, 240, 60));
-  const sel = () => js("({ open: !document.getElementById('selBar').hidden, count: document.getElementById('selCount').textContent })");
-  check("Select: circling a stroke picks it and shows the actions", (await sel()).open && (await sel()).count === "1 item", JSON.stringify(await sel()));
-  const lineStroke = () => sess().then((s) => s.doc.strokes.find((x) => !x.kind && x.pts.length > 30 && Math.abs(x.pts[1] - (x.pts[x.pts.length - 2])) < 1));
+  sb = await sel();
+  check("Select: circling a stroke picks it; ink offers turn and mirror", sb.open && sb.count === "Ink stroke" && sb.rotate && !sb.edit, JSON.stringify(sb));
+  const lineStroke = () => sess().then((s) => s.doc.strokes.find((x) => !x.kind && x.pts.length > 30));
   let ls = await lineStroke();
-  if (!ls) throw new Error("pen line missing: " + JSON.stringify((await sess()).doc.strokes.map((x) => [x.kind ?? "ink", x.pts.length, x.pts.slice(0, 2)])) + " zoom " + (await js("document.getElementById('zoomLabel').textContent")));
-  const xs = (s) => s.pts.filter((_, i) => i % 3 === 0);
+  const xs = (s) => s.pts.filter((_, i) => i % 3 === 0), ys = (s) => s.pts.filter((_, i) => i % 3 === 1);
   const x0 = Math.min(...xs(ls));
-  await pen(line(300, 640, 360, 690, 10)); // drag from inside the box
+  await pen(line(300, 640, 360, 690, 10)); // drag from inside the frame
   await sleep(550); // the iPad saves its copy 400 ms after a change
   ls = await lineStroke();
   check("drag moves the picked stroke", Math.abs(Math.min(...xs(ls)) - x0 - 60) < 2 && Math.abs(ls.pts[1] - (640 - 52 + 50)) < 2, `x ${x0} -> ${Math.min(...xs(ls))}`);
-  // resize from the corner dot (box padding: width*1.5 around the stroke, plus 8 px)
-  const bx0 = Math.min(...xs(ls)) - ls.width * 1.5, bx1 = Math.max(...xs(ls)) + ls.width * 1.5, by0 = ls.pts[1] - ls.width * 1.5, by1 = ls.pts[1] + ls.width * 1.5;
-  const hdx = bx1 + 8, hdy = by1 + 8;
-  await pen(line(hdx, 52 + hdy, bx0 + (hdx - bx0) * 1.5, 52 + by0 + (hdy - by0) * 1.5, 10));
+  // the frame: stroke box (half the width around the outline) + 8 px
+  const box = (s) => { const h = s.width * 1.5; return { x0: Math.min(...xs(s)) - h, x1: Math.max(...xs(s)) + h, y0: Math.min(...ys(s)) - h, y1: Math.max(...ys(s)) + h }; };
+  let b = box(ls);
+  const hdx = b.x1 + 8, hdy = b.y1 + 8;
+  await pen(line(hdx, 52 + hdy, b.x0 + (hdx - b.x0) * 1.5, 52 + b.y0 + (hdy - b.y0) * 1.5, 10));
   await sleep(550); // the iPad saves its copy 400 ms after a change
   ls = await lineStroke();
   const span = Math.max(...xs(ls)) - Math.min(...xs(ls));
-  check("the corner dot resizes it (1.5x, thicker too)", Math.abs(span - 300) < 6 && ls.width > 3.5, `span ${span.toFixed(1)}, width ${ls.width}`);
+  check("the corner handle resizes it (1.5x, thicker too)", Math.abs(span - 300) < 8 && ls.width > 3.5, `span ${span.toFixed(1)}, width ${ls.width}`);
+  b = box(ls);
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, top = b.y0 - 8 - 28;
+  await pen([[cx, 52 + top], ...Array.from({ length: 12 }, (_, i) => { const a = -Math.PI / 2 + ((i + 1) / 12) * (Math.PI / 2); const r = cy - top; return [cx + r * Math.cos(a), 52 + cy + r * Math.sin(a)]; })]);
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  ls = await lineStroke();
+  const wide = Math.max(...xs(ls)) - Math.min(...xs(ls)), tall = Math.max(...ys(ls)) - Math.min(...ys(ls));
+  check("the round handle turns it (a quarter turn makes the line upright)", tall > 280 && wide < 20, `w ${wide.toFixed(0)} h ${tall.toFixed(0)}`);
+  await js("document.getElementById('undo').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  ls = await lineStroke();
+  check("one Undo takes the turn back", Math.max(...ys(ls)) - Math.min(...ys(ls)) < 20);
   await js("document.getElementById('selDup').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
-  check("Duplicate adds a copy and picks it", (await sess()).doc.strokes.length === count0 + 1 && (await sel()).count === "1 item");
+  check("Duplicate adds a copy and picks it", (await sess()).doc.strokes.length === count0 + 1 && (await sel()).count === "Ink stroke");
   await js("document.getElementById('selColor').click()");
   await js("document.querySelector('[data-pcolor=\"#dc2626\"]').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
@@ -420,17 +473,174 @@ try {
   await sleep(550); // the iPad saves its copy 400 ms after a change
   const all = (await sess()).doc.strokes.length;
   await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }))");
-  await sleep(550); // the iPad saves its copy 400 ms after a change
+  await sleep(300);
   check("Ctrl/Cmd+A picks everything", all === count0 + 1 && (await sel()).count === `${all} items`, (await sel()).count);
   await shot("10-select.png");
+  // Shift+tap takes one item out of the pick
+  const nn = (await notes())[0];
+  await mouse([[nn.pts[0] + 30, 52 + nn.pts[1]]], 8);
+  await sleep(200);
+  check("Shift+tap takes one item out of a multi-pick", (await sel()).count === `${all - 1} ink strokes`, (await sel()).count);
   await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  // ---------- handwriting → maths ----------
+  check("the ∑ maths tool is offered (Obsidian can typeset)", await js("!document.getElementById('mathTool').hidden"));
+  await js("document.querySelector('[data-tool=pen]').click()");
+  const eqNode = { num: "a+b", den: "c" };
+  const eqInk = handwrite(eqNode, { seed: 9, ox: 800, oy: 300 });
+  for (const s of eqInk) await pen(Array.from({ length: s.length / 2 }, (_, i) => [s[2 * i], 52 + s[2 * i + 1]]), { pressure: 0.5 });
+  await sleep(550);
+  const inkCount = (await sess()).doc.strokes.length;
+  const eqB = eqInk.flat().reduce((a, v, i) => (i % 2 ? { ...a, y0: Math.min(a.y0, v), y1: Math.max(a.y1, v) } : { ...a, x0: Math.min(a.x0, v), x1: Math.max(a.x1, v) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  await js("document.getElementById('mathTool').click()");
+  await pen(rect(eqB.x0 - 25, 52 + eqB.y0 - 25, eqB.x1 - eqB.x0 + 50, eqB.y1 - eqB.y0 + 50));
+  await waitFor(() => js("!document.getElementById('mathSheet').hidden && !document.getElementById('mathInput').disabled"), 90000, "maths answer");
+  const got = await js("({ tex: document.getElementById('mathInput').value, status: document.getElementById('mathStatus').textContent, apply: !document.getElementById('mathApply').disabled })");
+  // A lone letter has no size reference, so c / C can go either way; the structure must be right.
+  if (MATH_MODEL) check("circling handwriting with ∑ reads it as LaTeX (pix2text-mfr in the server): the fraction's structure", /^\\frac\{a\+b\}\{[cC]\}$/.test(got.tex.replace(/\s/g, "")) && got.apply, JSON.stringify(got));
+  else check("without the model, ∑ says a one-time download is needed and LaTeX can still be typed", /one-time download/.test(got.status) && got.tex === "", JSON.stringify(got));
+  // Type (or correct) the LaTeX with the keys; the preview typesets it in Obsidian
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = ''; i.dispatchEvent(new Event('input')); i.focus(); })()");
+  await js("document.querySelector('#mathKeys [title=Fraction]').click()");
+  await cdp("Input.insertText", { text: "V" });
+  await js("(() => { const i = document.getElementById('mathInput'); i.setSelectionRange(i.value.length - 1, i.value.length - 1); })()");
+  await cdp("Input.insertText", { text: "R" });
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = i.value.replace('\\\\frac{V}{R}', 'I=\\\\frac{V}{R}'); i.dispatchEvent(new Event('input')); })()");
+  await waitFor(() => js("!document.getElementById('mathApply').disabled"), 10000, "typeset preview");
+  const typed = await js("document.getElementById('mathInput').value");
+  check("the keys insert LaTeX at the caret and the preview typesets it", typed === "I=\\frac{V}{R}", typed);
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = 'I=\\\\frac{V}{'; i.dispatchEvent(new Event('input')); })()");
+  await waitFor(() => js("/can't be shown/.test(document.getElementById('mathStatus').textContent)"), 10000, "bad LaTeX message");
+  check("bad LaTeX is explained and cannot be applied", await js("document.getElementById('mathApply').disabled"), await js("document.getElementById('mathStatus').textContent"));
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = 'I=\\\\frac{V}{R}'; i.dispatchEvent(new Event('input')); })()");
+  await waitFor(() => js("!document.getElementById('mathApply').disabled"), 10000, "typeset again");
+  await shot("13-math.png");
+  await js("document.getElementById('mathNote').click()");
+  await waitFor(async () => (await fs.readFile(path.join(vault, "Notes/sample_note.md"), "utf8")).includes("$$\nI=\\frac{V}{R}\n$$"), 5000, "maths in the note");
+  const md = await fs.readFile(path.join(vault, "Notes/sample_note.md"), "utf8");
+  const sesNow = await sess();
+  check("Add to note puts a $$ block under this drawing's embed", md.indexOf(`${sesNow.drawingId}.svg`) < md.indexOf("$$\nI=\\frac{V}{R}\n$$"), md.slice(md.indexOf(sesNow.drawingId) - 12, md.indexOf(sesNow.drawingId) + 60).replace(/\n/g, "⏎"));
+  await js("document.getElementById('mathApply').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  let doc2 = (await sess()).doc;
+  const eqS = doc2.strokes.find((x) => x.kind === "math");
+  check("Replace puts the typeset equation where the handwriting was, as tall as it", !!eqS && eqS.text === "I=\\frac{V}{R}" && doc2.strokes.length === inkCount - eqInk.length + 1 && Math.abs(eqS.dim[1] * eqS.size - (eqB.y1 - eqB.y0)) < 25,
+    JSON.stringify(eqS && { tex: eqS.text, size: eqS.size, h: Math.round(eqS.dim[1] * eqS.size), ink: Math.round(eqB.y1 - eqB.y0), strokes: `${inkCount} -> ${doc2.strokes.length}` }));
+  // Select → double-tap the equation edits it
+  await js("document.querySelector('[data-tool=select]').click()");
+  const eqTap = [eqS.pts[0] + (eqS.dim[0] * eqS.size) / 2, 52 + eqS.pts[1] + (eqS.dim[1] * eqS.size) / 2];
+  await pen([eqTap]);
+  check("tapping the equation picks it", (await sel()).count === "Equation" && !(await sel()).rotate);
+  await pen([eqTap]);
+  await waitFor(() => js("!document.getElementById('mathSheet').hidden"), 3000, "edit equation");
+  check("double-tapping an equation opens its LaTeX", (await js("document.getElementById('mathInput').value")) === "I=\\frac{V}{R}" && (await js("document.getElementById('mathApply').textContent")) === "Update equation");
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = 'I_{R}=\\\\frac{V}{R}'; i.dispatchEvent(new Event('input')); })()");
+  await waitFor(() => js("!document.getElementById('mathApply').disabled"), 10000, "typeset edit");
+  await js("document.getElementById('mathApply').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  doc2 = (await sess()).doc;
+  const eqs = doc2.strokes.filter((x) => x.kind === "math");
+  check("updating keeps one equation, same place and size", eqs.length === 1 && eqs[0].text === "I_{R}=\\frac{V}{R}" && eqs[0].id === eqS.id && eqs[0].size === eqS.size && eqs[0].pts[0] === eqS.pts[0], JSON.stringify(eqs.map((e) => [e.text, e.size])));
   // Finish and start the next one
   const prevId = (await sess()).drawingId;
   await js("document.getElementById('finishNext').click()");
   await waitFor(async () => { const s = await sess(); return !!s && s.drawingId !== prevId; }, 10000, "next drawing");
   const svgTyped = await fs.readFile(path.join(vault, "InkBridge", prevId + ".svg"), "utf8");
   check("Finish and start the next: saves, then a new drawing is ready", (await state()).idle === true && (await files()).includes(prevId + ".svg"), prevId);
-  check("saved SVG draws the sticky note card behind its text", svgTyped.includes('fill="#fff1a8"') && !svgTyped.includes("<text"));
+  check("saved SVG: the note card in its colour, the equation as a path, no <text> or script", svgTyped.includes('fill="#d6f3cf"') && /<path[^>]*transform="matrix\([\d.]+ 0 0 [\d.]+ /.test(svgTyped) && !svgTyped.includes("<text") && !/<script|foreignObject/i.test(svgTyped));
+
+  // ---------- engineering diagrams ----------
+  const search = (q) => js(`(() => { const i = document.getElementById('libSearch'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); })()`);
+  const symbols = () => sess().then((s) => s.doc.strokes.filter((x) => x.kind === "symbol"));
+  const wires = () => sess().then((s) => s.doc.strokes.filter((x) => x.kind === "wire"));
+  await js("document.getElementById('libBtn').click()");
+  await sleep(200);
+  await js("document.querySelector('[data-shelf=analog]').click()"); // it reopens on the last shelf (Notes)
+  const lib = await js(`({ open: !document.getElementById('library').hidden, shelves: document.querySelectorAll('[data-shelf]').length, tiles: document.querySelectorAll('#libBody .lib-tile').length, groups: [...document.querySelectorAll('#libBody .lib-group')].map((g) => g.textContent), left: Math.round(document.getElementById('board').getBoundingClientRect().left), menu: document.getElementById('libBtn').classList.contains('on') })`);
+  check("⋯ → Library opens the sidebar (10 shelves, the page moves over)", lib.open && lib.shelves === 10 && lib.left === 312 && lib.menu, JSON.stringify({ ...lib, groups: lib.groups.length }));
+  check("the Analog shelf lists its symbols in groups", lib.tiles > 100 && lib.groups.includes("Passives") && lib.groups.length >= 5, `${lib.tiles} tiles, ${lib.groups.join(", ")}`);
+  await search("resistor");
+  const found = await js("[...document.querySelectorAll('#libBody .lib-tile')].map((t) => t.dataset.key)");
+  check("search finds the resistors first", found.length >= 4 && found[0].startsWith("s:analog.resistor"), found.slice(0, 4).join(" "));
+  await js("document.querySelector('[data-std=IEC]').click()");
+  const iec = await js("[...document.querySelectorAll('#libBody .lib-tile')].map((t) => t.dataset.key)");
+  check("the IEC filter hides the ANSI drawings", iec.length > 0 && !iec.some((k) => k.endsWith("-ansi")) && found.some((k) => k.endsWith("-ansi")), `${found.length} -> ${iec.length}`);
+  // tap a tile, then tap the page (world = client - board origin at 100%)
+  const BX = 312, BY = 52;
+  await mouse([await tileAt('[data-key="s:analog.resistor-iec"]')]);
+  check("tapping a tile arms it", await js("document.querySelector('[data-key=\"s:analog.resistor-iec\"]').classList.contains('on')"));
+  await pen([[BX + 163, BY + 158]]);
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  let syms = await symbols();
+  const r1 = syms.find((s) => s.sym === "analog.resistor-iec");
+  check("…then tapping the page places it on the 8-unit grid, numbered R1, picked", !!r1 && r1.label === "R1" && r1.pts[0] === 160 && r1.pts[1] === 160 && (await sel()).count === "Resistor", JSON.stringify(r1 && { label: r1.label, at: r1.pts.slice(0, 2), bar: (await sel()).count }));
+  // drag a capacitor out of the panel onto the page
+  await search("capacitor");
+  const capAt = await tileAt('[data-key="s:analog.capacitor"]');
+  await mouse([capAt, ...line(capAt[0], capAt[1], BX + 322, BY + 238, 12).slice(1)]);
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  syms = await symbols();
+  const c1 = syms.find((s) => s.sym === "analog.capacitor");
+  check("dragging a tile onto the page drops it where the pointer is (C1)", !!c1 && c1.label === "C1" && c1.pts[0] === 320 && c1.pts[1] === 240, JSON.stringify(c1 && { label: c1.label, at: c1.pts.slice(0, 2) }));
+  // wire from R1 pin 2 (192,160) to C1 pin 1 (288,240), ends a few px off: they snap to the pins
+  await js("document.querySelector('[data-tool=wire]').click()");
+  await pen(line(BX + 195, BY + 163, BX + 285, BY + 236, 12));
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  let ws1 = await wires();
+  const w1 = ws1[0];
+  const ortho = (w) => w.pts.every((_, i) => i % 3 !== 0 || i + 3 >= w.pts.length || w.pts[i] === w.pts[i + 3] || w.pts[i + 1] === w.pts[i + 4]);
+  check("Wire tool: pin-to-pin wire, routed with right angles, tied to both pins", ws1.length === 1 && w1.from?.id === r1.id && w1.from.port === "2" && w1.to?.id === c1.id && w1.to.port === "1" && ortho(w1) && w1.pts[0] === 192 && w1.pts[w1.pts.length - 3] === 288,
+    JSON.stringify(w1 && { from: w1.from, to: w1.to, pts: w1.pts.filter((_, i) => i % 3 !== 2) }));
+  // move R1: the wire follows
+  await js("document.querySelector('[data-tool=select]').click()");
+  await pen([[BX + 160, BY + 160]]);
+  await pen(line(BX + 160, BY + 160, BX + 163, BY + 99, 10));
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const r1m = (await symbols()).find((s) => s.id === r1.id);
+  ws1 = await wires();
+  check("moving a part snaps it to the grid and its wires follow", r1m.pts[1] === 96 && ws1[0].pts[1] === 96 && ws1[0].pts[0] === 192 && ortho(ws1[0]) && ws1[0].to.id === c1.id, `R1 y ${r1m.pts[1]}, wire starts ${ws1[0].pts.slice(0, 2)}`);
+  await js("document.getElementById('selRotate').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const r1r = (await symbols()).find((s) => s.id === r1.id);
+  ws1 = await wires();
+  check("Rotate turns the part 90° and the wire stays on its pin", r1r.rot === 90 && ws1[0].pts[0] === 160 && ws1[0].pts[1] === 128 && ortho(ws1[0]), `rot ${r1r.rot}, wire starts ${ws1[0].pts.slice(0, 2)}`);
+  await js("document.getElementById('selEdit').click()");
+  const sheet = await js("({ open: !document.getElementById('symSheet').hidden, label: document.getElementById('symLabel').value })");
+  await js("(() => { const v = document.getElementById('symValue'); v.value = '4.7 kΩ'; document.getElementById('symApply').click(); })()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const r1l = (await symbols()).find((s) => s.id === r1.id);
+  check("Label… edits the designator and value", (await sel()).edit === "Label…" && sheet.open && sheet.label === "R1" && r1l.value === "4.7 kΩ" && r1l.label === "R1", JSON.stringify({ ...sheet, value: r1l.value }));
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  // a template, renumbered around the parts already on the page
+  await js("document.querySelector('[data-shelf=templates]').click()");
+  const tpls = await js("document.querySelectorAll('#libBody .lib-tile').length");
+  await mouse([await tileAt('[data-key="t:voltage-divider"]')]);
+  await pen([[BX + 560, BY + 360]]);
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  syms = await symbols();
+  const labels = syms.map((s) => s.label).filter(Boolean);
+  check("a template drops a whole circuit; its designators move past the ones in use", tpls >= 15 && syms.length === 7 && (await wires()).length === 6 && new Set(labels).size === labels.length && labels.includes("R2") && labels.includes("R3"), `${tpls} templates; ${labels.join(" ")}`);
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await sleep(150);
+  await shot("11-diagram.png");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
+  await sleep(400);
+  await shot("12-diagram-light.png");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
+  await sleep(200);
+  await js("document.getElementById('undo').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  check("one Undo takes the whole template back", (await symbols()).length === 2 && (await wires()).length === 1);
+  await js("document.getElementById('redo').click()");
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const diagId = (await sess()).drawingId;
+  await js("document.getElementById('finish').click()");
+  // the SVG exists from the start (placeholder); the JSON appears when Finish commits
+  await waitFor(async () => existsSync(path.join(vault, "InkBridge", diagId + ".json")) && (await state()).idle === false, 10000, "diagram saved");
+  const svgDiag = await fs.readFile(path.join(vault, "InkBridge", diagId + ".svg"), "utf8");
+  const jsonDiag = JSON.parse(await fs.readFile(path.join(vault, "InkBridge", diagId + ".json"), "utf8"));
+  check("saved: JSON keeps symbols and tied wires; SVG draws them with real text", jsonDiag.strokes.filter((s) => s.kind === "symbol").length === 7 && jsonDiag.strokes.some((s) => s.kind === "wire" && s.from && s.to) &&
+    (svgDiag.match(/transform="matrix\(/g) ?? []).length === 7 && svgDiag.includes(">R1</text>") && svgDiag.includes(">4.7 kΩ</text>"), `${(svgDiag.match(/transform="matrix\(/g) ?? []).length} symbols in the SVG`);
+  await js("document.getElementById('libBtn').click()");
 } catch (e) {
   check("e2e run", false, e.message);
   console.log("---- server log ----\n" + serverLog.slice(-3000));

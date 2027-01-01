@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-31T18:11:55.421Z",
+  "at": "2027-01-01T02:21:47.584Z",
   "obsidian": "1.16.2 (installer)",
   "results": [
     {
@@ -35,12 +35,12 @@
     {
       "name": "Ctrl+Alt+I starts a drawing pinned to the note",
       "ok": true,
-      "detail": "ink_4ldwipsgjf"
+      "detail": "ink_ffidpwmxln"
     },
     {
       "name": "embed inserted on its own line right under the cursor line",
       "ok": true,
-      "detail": "[\"Drawings go below this line.\",\"![[ink_4ldwipsgjf.svg]]\",\"\"]"
+      "detail": "[\"Drawings go below this line.\",\"![[ink_ffidpwmxln.svg]]\",\"\"]"
     },
     {
       "name": "placeholder SVG exists before any ink",
@@ -115,12 +115,52 @@
     {
       "name": "editing updates the same files (rev 2), no duplicates",
       "ok": true,
-      "detail": "rev 2, files ink_4ldwipsgjf.json,ink_4ldwipsgjf.svg"
+      "detail": "rev 2, files ink_ffidpwmxln.json,ink_ffidpwmxln.svg"
     },
     {
       "name": "no unplaced drawings after rename",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "the saved SVG carries its drawing id (the edit flag)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hovering a drawing in the note shows “Edit on iPad” over it",
+      "ok": true,
+      "detail": "Edit on iPad"
+    },
+    {
+      "name": "…at the picture's top left, clear of Obsidian's own image buttons, in the accent colour",
+      "ok": true,
+      "detail": "{\"label\":\"Edit on iPad\",\"x\":232.453125,\"y\":400,\"leftSide\":true,\"accent\":true}"
+    },
+    {
+      "name": "…and clicking it opens that drawing on the iPad with its strokes",
+      "ok": true,
+      "detail": "ink_ffidpwmxln, 7 strokes"
+    },
+    {
+      "name": "while a drawing is open on the iPad, hovering it shows no button",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the button is on the picture in Reading view too",
+      "ok": true,
+      "detail": "Edit on iPad"
+    },
+    {
+      "name": "a renamed picture is found by its flag; after asking, it gets its name back and opens on the iPad",
+      "ok": true,
+      "detail": "This picture is InkBridge drawing ink_ffidpwmxln, renamed to “my circuit.svg”. InkBridge k"
+    },
+    {
+      "name": "files unchanged by opening and cancelling (still rev 2, no duplicates)",
+      "ok": true,
+      "detail": "ink_ffidpwmxln.json,ink_ffidpwmxln.svg"
     },
     {
       "name": "deleted anchor: drawing kept and listed as unplaced (never placed elsewhere)",
@@ -140,7 +180,7 @@
     {
       "name": "after a crash Obsidian restores the unfinished drawing",
       "ok": true,
-      "detail": "{\"state\":\"recovering\",\"id\":\"ink_p1u930p79c\",\"n\":2}"
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_ugpomawa3v\",\"n\":2}"
     },
     {
       "name": "the paired iPad reconnects after restart without pairing",
@@ -175,12 +215,67 @@
     {
       "name": "New drawing on the iPad: Obsidian starts one at the cursor of the open note",
       "ok": true,
-      "detail": "ink_38y5g3p4fv"
+      "detail": "ink_1h1j800czk"
     },
     {
       "name": "a second request while ink is open is refused, nothing lost",
       "ok": true,
       "detail": "A drawing is already open in renamed_note.md. Finish it first."
+    },
+    {
+      "name": "Obsidian typesets LaTeX in its maths worker (no model needed)",
+      "ok": true,
+      "detail": "11130 chars, 6.39 × 2.31 em, 108 ms incl. worker start"
+    },
+    {
+      "name": "bad LaTeX comes back as a readable error",
+      "ok": true,
+      "detail": "That LaTeX can't be shown: Missing close brace"
+    },
+    {
+      "name": "maths model seeded from a local copy (--seed-math): the download itself was NOT tested in this run",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "typing LaTeX still typesets while the model downloads (progress events don't stop the worker)",
+      "ok": true,
+      "detail": "3674 chars"
+    },
+    {
+      "name": "with handwriting to maths turned off, ∑ says where to turn it on (typing LaTeX still works)",
+      "ok": true,
+      "detail": "Handwriting to maths is turned off in Obsidian → Settings → InkBridge. You can still type LaTeX."
+    },
+    {
+      "name": "if the model is not there, ∑ starts the download and tells the iPad (no question in Obsidian)",
+      "ok": true,
+      "detail": "Obsidian is downloading the maths model now (a one-time download). Circle the equation again in a minute; you can type LaTeX meanwhile."
+    },
+    {
+      "name": "…and only the missing file is fetched again (hash checked)",
+      "ok": true,
+      "detail": "ready; null"
+    },
+    {
+      "name": "Settings explains the automatic download (what, where, size) and has an on/off switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "handwriting is read as LaTeX inside Obsidian (worker + pix2text-mfr), then typeset",
+      "ok": true,
+      "detail": "\"\\\\frac{d y}{d x}\" in 2262 ms (loads the model)"
+    },
+    {
+      "name": "a second equation is quicker (the model stays loaded)",
+      "ok": true,
+      "detail": "\"x^{2}+y^{2}=r^{2}\" in 1960 ms"
+    },
+    {
+      "name": "Add to note puts the LaTeX as a $$ block right under the drawing (in the open editor, before it is saved)",
+      "ok": true,
+      "detail": "Added under the drawing in renamed_note.md"
     },
     {
       "name": "revoked device is disconnected and refused",

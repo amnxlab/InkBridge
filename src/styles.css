@@ -8,3 +8,34 @@
 .inkbridge-settings .setting-item-description { white-space: pre-line; }
 /* subtle hint that an embed is showing live ink from the iPad */
 img.inkbridge-live { outline: 1px dashed var(--interactive-accent); outline-offset: 4px; border-radius: 2px; }
+
+/* "Edit on iPad" over an InkBridge picture in a note (src/ui/edit-button.ts). */
+/* button.class: Obsidian's button:not(.clickable-icon) outranks a lone class and would grey it. */
+button.inkbridge-edit-button {
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: none;
+  align-items: center;
+  gap: var(--size-2-2);
+  height: auto;
+  padding: var(--size-2-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-s);
+  cursor: var(--cursor);
+}
+button.inkbridge-edit-button.is-shown {
+  display: flex;
+}
+button.inkbridge-edit-button:hover {
+  background-color: var(--interactive-accent-hover);
+}
+button.inkbridge-edit-button.is-missing {
+  background-color: var(--background-modifier-error);
+}
+.inkbridge-edit-button .inkbridge-edit-icon {
+  display: flex;
+  --icon-size: var(--icon-xs);
+}

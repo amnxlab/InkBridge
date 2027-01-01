@@ -15,15 +15,9 @@ const pages = [
   // [page, output, query, root selector]
   ["banner.html", "banner.png", "", "body"],
   ["social.html", "social-preview.png", "", "#root", 1], // GitHub social preview: 1280x640, under 1 MB
-  ["hero.html", "hero.png", "", "#root"],
   // One opaque image: the Obsidian directory's listing page does not support <picture> light/dark variants.
   ["how-it-works.html", "how-it-works.png", "?panel", "#root"],
-  ["tools.html", "tools.png", "", "#root"],
-  ["text.html", "handwriting-to-text.png", "", "#root"],
-  ["text-panel.html", "text-panel.png", "", "#root"],
   ["themes.html", "themes.png", "", "#root"],
-  ["live.html", "live-preview.png", "", "#root"],
-  ["ready.html", "ipad-ready.png", "", "#root"],
   ["pairing.html", "pairing.png", "", "#root"],
 ];
 

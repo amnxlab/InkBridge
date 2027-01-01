@@ -27,6 +27,10 @@ export interface InkBridgeSettings {
   restoreDrafts: boolean;
   /** Offer "write → text" on the iPad (Windows' built-in handwriting recognizer, offline). */
   recognition: boolean;
+  /** Read handwritten maths on the iPad (∑). The model downloads by itself while this is on. */
+  mathRecognition: boolean;
+  /** Show "Edit on iPad" when hovering an InkBridge picture in a note. */
+  editButton: boolean;
 
   unplaced: UnplacedDrawing[];
 }
@@ -41,6 +45,8 @@ export const DEFAULT_SETTINGS: InkBridgeSettings = {
   penWidth: 2.5,
   penColor: "auto",
   recognition: true,
+  mathRecognition: true,
+  editButton: true,
   background: "grid",
   exportGrid: false,
   exportWidth: 680,

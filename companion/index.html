@@ -25,13 +25,14 @@
     </div>
   </div>
   <div class="tools" role="toolbar">
-    <button data-tool="select" title="Select (V) — circle or tap things to move, resize, recolour, duplicate or delete them" aria-label="Select"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/><path d="M13 12.5l4.5 6"/></svg></button>
+    <button data-tool="select" title="Select (V) — tap or circle things; drag to move, handles to resize and turn, double-tap to edit" aria-label="Select"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/><path d="M13 12.5l4.5 6"/></svg></button>
     <button data-tool="pen" title="Pen (P) — tap again for thickness" aria-label="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 6l3 3"/></svg></button>
     <button data-tool="hl" title="Highlighter (H) — tap again for thickness" aria-label="Highlighter"><svg viewBox="0 0 24 24"><path d="M9 15l-4 4h5l2-2"/><path d="M9 15l7.5-7.5a2.1 2.1 0 0 1 3 3L12 18z"/><path d="M14 20h6" class="thick"/></svg></button>
     <button data-tool="eraser" title="Eraser — removes whole strokes (E)" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M4.5 15.5l9-9a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L13 19H8.5z"/></svg></button>
     <button data-tool="shape" id="shapeTool" title="Shapes (S) — tap again to choose" aria-label="Shapes"><svg viewBox="0 0 24 24" id="shapeIcon"><path d="M5 19L19 5"/></svg></button>
-    <button data-tool="type" title="Type text (T) — tap where the text goes" aria-label="Type text"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></svg></button>
-    <button data-tool="text" id="textTool" title="Handwriting → text: circle what you wrote (R)" aria-label="Handwriting to text" hidden><span class="aa">Aa</span></button>
+    <button data-tool="wire" id="wireTool" title="Wire (W) — drag from pin to pin; tap again for arrowheads" aria-label="Wire"><svg viewBox="0 0 24 24"><path d="M4 18h7V6h9"/><circle cx="4" cy="18" r="1.6" class="dotf"/><circle cx="20" cy="6" r="1.6" class="dotf"/></svg></button>
+    <button data-tool="text" id="textTool" title="Handwriting → text (R) — circle what you wrote; tap a text to edit it" aria-label="Handwriting to text" hidden><span class="aa">Aa</span></button>
+    <button data-tool="math" id="mathTool" title="Handwriting → maths (M) — circle an equation to get LaTeX; tap an equation to edit it" aria-label="Handwriting to maths" hidden><svg viewBox="0 0 24 24"><path d="M17 5H7l6 7-6 7h10"/></svg></button>
     <span class="sep"></span>
     <span id="recent" class="recent"></span>
     <button id="paletteBtn" class="swatch" title="All colours" aria-label="All colours"><i class="rainbow"></i></button>
@@ -48,28 +49,25 @@
   <button id="finish" class="primary" disabled>Finish</button>
 </header>
 
-<main id="board"><textarea id="typeInput" class="typebox" rows="1" cols="1" wrap="off" spellcheck="true" autocapitalize="sentences" aria-label="Text" hidden></textarea></main>
-<div id="typeBar" class="floatbar" hidden>
-  <div id="typeFonts" class="fonts"></div>
-  <button id="typeSmaller" class="plain" aria-label="Smaller text">A−</button>
-  <span id="typeSize" class="muted"></span>
-  <button id="typeBigger" class="plain" aria-label="Larger text">A+</button>
-  <button id="typeNote" class="toggle" title="Show the text on a sticky note">Sticky note</button>
-  <button id="typeDone" class="primary">Done</button>
-</div>
-<div id="selBar" class="floatbar" hidden>
+<main id="board"></main>
+<div id="selBar" class="floatbar" role="toolbar" aria-label="Selection" hidden>
   <span id="selCount" class="muted"></span>
-  <button id="selColor" class="plain">Colour</button>
-  <button id="selEdit" class="plain" hidden>Edit text</button>
-  <button id="selNote" class="toggle" hidden>Sticky note</button>
-  <button id="selDup" class="plain">Duplicate</button>
-  <button id="selDel" class="plain danger">Delete</button>
+  <button id="selEdit" class="plain" title="Edit (Enter, or double-tap the item)" hidden>Edit…</button>
+  <button id="selColor" class="plain" title="Ink or text colour">Colour</button>
+  <span id="selPaper" class="paper" title="Note colour" hidden></span>
+  <button id="selRotate" class="plain icon" title="Turn 90° clockwise (R) — or drag the round handle above the frame" aria-label="Turn 90°" hidden><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button id="selFlip" class="plain icon" title="Mirror left–right (X)" aria-label="Mirror" hidden><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7L4 17h5z"/><path d="M15 7l5 10h-5z"/></svg></button>
+  <button id="selFront" class="plain icon" title="Bring to front" aria-label="Bring to front" hidden><svg viewBox="0 0 24 24"><path d="M12 4l8 4-8 4-8-4z" fill="currentColor"/><path d="M4 12.5l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/></svg></button>
+  <button id="selDup" class="plain icon" title="Duplicate (Ctrl/⌘ D)" aria-label="Duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg></button>
+  <button id="selDel" class="plain icon danger" title="Delete (Del)" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>
   <button id="selDone" class="primary">Done</button>
 </div>
 <div id="banner" class="banner" hidden></div>
 <div id="saved" class="saved"></div>
 
 <div id="menu" class="menu">
+  <button id="libBtn" class="check">Library: symbols, notes, templates (L)</button>
+  <hr>
   <button id="finishNext">Finish and start the next drawing</button>
   <button id="exportGrid" class="check">Include grid in the saved SVG</button>
   <button id="clearBtn">Clear drawing…</button>
@@ -129,12 +127,45 @@
 
 <div id="altPop" class="pop alt" hidden></div>
 
+<div id="wirePop" class="pop" hidden>
+  <div class="pop-title">Wire ends</div>
+  <div class="shapes">
+    <button data-arrow="0" title="Plain wire"><svg viewBox="0 0 24 24"><path d="M3 12h18"/></svg><span>Plain</span></button>
+    <button data-arrow="1" title="Arrow at the end"><svg viewBox="0 0 24 24"><path d="M3 12h17"/><path d="M15 7l5 5-5 5"/></svg><span>Arrow</span></button>
+    <button data-arrow="3" title="Arrows at both ends"><svg viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M15 7l5 5-5 5"/><path d="M9 7l-5 5 5 5"/></svg><span>Both</span></button>
+  </div>
+  <p class="pop-hint muted">Drag from a pin to a pin: the wire routes itself and stays attached when parts move.</p>
+</div>
+
+<aside id="library" class="library" hidden aria-label="Library: symbols, sticky notes and templates">
+  <div class="lib-head">
+    <div class="lib-search"><input id="libSearch" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search symbols"><button id="libClear" class="plain" aria-label="Clear search" hidden>✕</button></div>
+    <button id="libClose" class="plain" aria-label="Close the library" title="Close (L)">✕</button>
+  </div>
+  <div id="libShelves" class="lib-shelves"></div>
+  <div class="lib-std" role="group" aria-label="Drawing standard">
+    <button data-std="">All</button><button data-std="IEC" title="IEC 60617 style (rectangular resistor, ...)">IEC</button><button data-std="ANSI" title="ANSI / IEEE 315 style (zig-zag resistor, ...)">ANSI</button>
+  </div>
+  <div id="libBody" class="lib-body"></div>
+  <div id="libHint" class="lib-hint">Tap an item, then tap the page — or drag it onto the page.</div>
+</aside>
+
+<section id="symSheet" class="sheet small" hidden>
+  <div class="sheet-head"><strong id="symTitle">Label</strong><span id="symKind" class="muted"></span></div>
+  <div class="sym-fields">
+    <label>Designator <input id="symLabel" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="R1"></label>
+    <label>Value <input id="symValue" maxlength="40" autocomplete="off" spellcheck="false" placeholder="10 kΩ"></label>
+  </div>
+  <div class="sheet-row"><span class="grow"></span><button id="symCancel" class="plain">Cancel</button><button id="symApply" class="primary">Apply</button></div>
+</section>
+
 <section id="textSheet" class="sheet" hidden>
   <div class="sheet-head"><strong id="textTitle">Handwriting → text</strong><span id="textStatus" class="muted"></span></div>
   <textarea id="textInput" rows="2" spellcheck="true" autocapitalize="sentences" aria-label="Recognised text"></textarea>
   <div id="wordChips" class="chips"></div>
   <div class="sheet-row">
     <div id="fontChoices" class="fonts"></div>
+    <span id="notePaper" class="paper" title="Note colour" hidden></span>
   </div>
   <div class="sheet-row">
     <label for="textSize" class="muted">Size</label>
@@ -142,6 +173,19 @@
     <span class="grow"></span>
     <button id="textCancel" class="plain">Cancel</button>
     <button id="textApply" class="primary">Replace with text</button>
+  </div>
+</section>
+
+<section id="mathSheet" class="sheet" hidden>
+  <div class="sheet-head"><strong id="mathTitle">Handwriting → maths</strong><span id="mathStatus" class="muted"></span></div>
+  <textarea id="mathInput" class="latex" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="LaTeX"></textarea>
+  <div id="mathKeys" class="chips keys" aria-label="Insert"></div>
+  <div class="sheet-row">
+    <button id="mathCopy" class="plain" title="Copy the LaTeX">Copy LaTeX</button>
+    <button id="mathNote" class="plain" title="Add the equation to the note as a $$ block under the drawing">Add to note</button>
+    <span class="grow"></span>
+    <button id="mathCancel" class="plain">Cancel</button>
+    <button id="mathApply" class="primary">Replace with equation</button>
   </div>
 </section>
 

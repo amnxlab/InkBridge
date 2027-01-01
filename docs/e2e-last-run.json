@@ -1,7 +1,12 @@
 {
-  "at": "2026-12-31T18:12:33.583Z",
+  "at": "2027-01-01T02:09:13.393Z",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "results": [
+    {
+      "name": "settings from 0.3 with the removed Type tool open on Select",
+      "ok": true,
+      "detail": ""
+    },
     {
       "name": "unpaired companion shows the pairing screen",
       "ok": true,
@@ -25,7 +30,7 @@
     {
       "name": "7 pen strokes transmitted as batches",
       "ok": true,
-      "detail": "82 ms to inject ~150 pen events"
+      "detail": "85 ms to inject ~150 pen events"
     },
     {
       "name": "pen pressure reaches Obsidian",
@@ -65,7 +70,7 @@
     {
       "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
       "ok": true,
-      "detail": "10 strokes in ink_qp9v6r9e7y"
+      "detail": "10 strokes in ink_k8qxq2njkv"
     },
     {
       "name": "Finish saves and returns to the idle screen",
@@ -75,12 +80,12 @@
     {
       "name": "each drawing has JSON + SVG",
       "ok": true,
-      "detail": "ink_qp9v6r9e7y.json, ink_qp9v6r9e7y.svg, ink_varj8j6yap.json, ink_varj8j6yap.svg"
+      "detail": "ink_jbfegyt7sp.json, ink_jbfegyt7sp.svg, ink_k8qxq2njkv.json, ink_k8qxq2njkv.svg"
     },
     {
       "name": "both embeds are in the note, once each",
       "ok": true,
-      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_qp9v6r9e7y.svg]]⏎⏎![[InkBridge/ink_varj8j6yap.svg]]⏎⏎"
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_k8qxq2njkv.svg]]⏎⏎![[InkBridge/ink_jbfegyt7sp.svg]]⏎⏎"
     },
     {
       "name": "SVG has paths and no placeholder",
@@ -168,9 +173,14 @@
       "detail": ""
     },
     {
+      "name": "Select: double-tapping a text item opens it for editing",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "toolbar fits every iPad size, portrait and landscape, with no scrolling",
       "ok": true,
-      "detail": "width:level 744:3 1133:1 810:3 1080:1 820:3 1180:1 834:3 1194:0 1024:2 1366:0"
+      "detail": "width:level 744:4 1133:1 810:3 1080:1 820:3 1180:1 834:3 1194:1 1024:2 1366:0"
     },
     {
       "name": "saved SVG: highlighter translucent, arrow as outline, text as glyph outlines (no font needed)",
@@ -180,42 +190,62 @@
     {
       "name": "New drawing here (on the iPad) starts a drawing in the note Obsidian shows",
       "ok": true,
-      "detail": "{\"id\":\"ink_l0itmpyu13\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
+      "detail": "{\"id\":\"ink_m474r1q6u9\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
     },
     {
-      "name": "Type tool: a tap opens a text box with the keyboard focus",
+      "name": "the Type tool and its typing bar are gone",
       "ok": true,
-      "detail": "{\"open\":true,\"focused\":true,\"value\":\"\",\"bar\":true}"
+      "detail": ""
     },
     {
-      "name": "typed text lands on the page as one text item",
+      "name": "the library has a Notes shelf with six note colours",
       "ok": true,
-      "detail": "[\"Clock domain\"]"
+      "detail": "n:yellow n:orange n:pink n:purple n:blue n:green"
     },
     {
-      "name": "sticky note: font and size from the typing bar",
+      "name": "placing a note opens its editor with the keyboard and the colour row",
       "ok": true,
-      "detail": "caveat 28"
+      "detail": "{\"title\":\"New sticky note\",\"paper\":true,\"focused\":true}"
     },
     {
-      "name": "tapping a text with the Type tool opens it for editing",
+      "name": "the note lands where it was placed (blue, 200 wide) and is picked for moving",
       "ok": true,
-      "detail": "{\"open\":true,\"focused\":true,\"value\":\"Clock domain\",\"bar\":true}"
+      "detail": "{\"note\":{\"fill\":\"blue\",\"nw\":200,\"at\":[409.9,230.8]},\"bar\":{\"open\":true,\"count\":\"Sticky note\",\"edit\":\"Edit…\",\"paper\":true,\"rotate\":false}}"
     },
     {
-      "name": "editing replaces the text, no duplicate",
+      "name": "the selection bar recolours the note",
       "ok": true,
-      "detail": "[\"Clock domain A\",\"Check setup time\"]"
+      "detail": "green"
     },
     {
-      "name": "a finger tap opens the text box too; Escape closes it without adding anything",
+      "name": "with an item picked, the ⋯ menu is above the selection bar (a tap on Library reaches Library)",
       "ok": true,
-      "detail": "{\"open\":true,\"focused\":true,\"value\":\"\",\"bar\":true}"
+      "detail": "libBtn"
     },
     {
-      "name": "Select: circling a stroke picks it and shows the actions",
+      "name": "the side handle widens the note and keeps its left edge",
       "ok": true,
-      "detail": "{\"open\":true,\"count\":\"1 item\"}"
+      "detail": "width 296.15, left 400.0"
+    },
+    {
+      "name": "dragging the note moves it",
+      "ok": true,
+      "detail": "y 230.8 -> 310.8"
+    },
+    {
+      "name": "double-tapping a note opens it for editing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "editing replaces the note, same colour and width, no duplicate",
+      "ok": true,
+      "detail": "[[\"Check setup and hold time\",\"green\",296.15]]"
+    },
+    {
+      "name": "Select: circling a stroke picks it; ink offers turn and mirror",
+      "ok": true,
+      "detail": "{\"open\":true,\"count\":\"Ink stroke\",\"edit\":\"\",\"paper\":false,\"rotate\":true}"
     },
     {
       "name": "drag moves the picked stroke",
@@ -223,9 +253,19 @@
       "detail": "x 200 -> 260"
     },
     {
-      "name": "the corner dot resizes it (1.5x, thicker too)",
+      "name": "the corner handle resizes it (1.5x, thicker too)",
       "ok": true,
       "detail": "span 300.0, width 9"
+    },
+    {
+      "name": "the round handle turns it (a quarter turn makes the line upright)",
+      "ok": true,
+      "detail": "w 0 h 300"
+    },
+    {
+      "name": "one Undo takes the turn back",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "Duplicate adds a copy and picks it",
@@ -245,17 +285,137 @@
     {
       "name": "Ctrl/Cmd+A picks everything",
       "ok": true,
-      "detail": "4 items"
+      "detail": "3 items"
+    },
+    {
+      "name": "Shift+tap takes one item out of a multi-pick",
+      "ok": true,
+      "detail": "2 ink strokes"
+    },
+    {
+      "name": "the ∑ maths tool is offered (Obsidian can typeset)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "without the model, ∑ says a one-time download is needed and LaTeX can still be typed",
+      "ok": true,
+      "detail": "{\"tex\":\"\",\"status\":\"Obsidian is downloading the maths model now (a one-time download). Circle the equation again in a minute; you can type LaTeX meanwhile.\",\"apply\":false}"
+    },
+    {
+      "name": "the keys insert LaTeX at the caret and the preview typesets it",
+      "ok": true,
+      "detail": "I=\\frac{V}{R}"
+    },
+    {
+      "name": "bad LaTeX is explained and cannot be applied",
+      "ok": true,
+      "detail": "That LaTeX can't be shown: Missing close brace"
+    },
+    {
+      "name": "Add to note puts a $$ block under this drawing's embed",
+      "ok": true,
+      "detail": "[[InkBridge/ink_m474r1q6u9.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
+    },
+    {
+      "name": "Replace puts the typeset equation where the handwriting was, as tall as it",
+      "ok": true,
+      "detail": "{\"tex\":\"I=\\\\frac{V}{R}\",\"size\":40.6,\"h\":84,\"ink\":66,\"strokes\":\"11 -> 4\"}"
+    },
+    {
+      "name": "tapping the equation picks it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "double-tapping an equation opens its LaTeX",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "updating keeps one equation, same place and size",
+      "ok": true,
+      "detail": "[[\"I_{R}=\\\\frac{V}{R}\",40.6]]"
     },
     {
       "name": "Finish and start the next: saves, then a new drawing is ready",
       "ok": true,
-      "detail": "ink_l0itmpyu13"
+      "detail": "ink_m474r1q6u9"
     },
     {
-      "name": "saved SVG draws the sticky note card behind its text",
+      "name": "saved SVG: the note card in its colour, the equation as a path, no <text> or script",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "⋯ → Library opens the sidebar (10 shelves, the page moves over)",
+      "ok": true,
+      "detail": "{\"open\":true,\"shelves\":10,\"tiles\":121,\"groups\":8,\"left\":312,\"menu\":true}"
+    },
+    {
+      "name": "the Analog shelf lists its symbols in groups",
+      "ok": true,
+      "detail": "121 tiles, Passives, Diodes & transistors, Amplifiers, Sources & grounds, Switches & I/O parts, Meters, Filters & signal blocks, Power supplies"
+    },
+    {
+      "name": "search finds the resistors first",
+      "ok": true,
+      "detail": "s:analog.resistor-iec s:analog.resistor-ansi s:analog.resistor-variable-iec s:analog.resistor-variable-ansi"
+    },
+    {
+      "name": "the IEC filter hides the ANSI drawings",
+      "ok": true,
+      "detail": "9 -> 7"
+    },
+    {
+      "name": "tapping a tile arms it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "…then tapping the page places it on the 8-unit grid, numbered R1, picked",
+      "ok": true,
+      "detail": "{\"label\":\"R1\",\"at\":[160,160],\"bar\":\"Resistor\"}"
+    },
+    {
+      "name": "dragging a tile onto the page drops it where the pointer is (C1)",
+      "ok": true,
+      "detail": "{\"label\":\"C1\",\"at\":[320,240]}"
+    },
+    {
+      "name": "Wire tool: pin-to-pin wire, routed with right angles, tied to both pins",
+      "ok": true,
+      "detail": "{\"from\":{\"id\":\"tpuczss8veak\",\"port\":\"2\"},\"to\":{\"id\":\"i6lqcqci4k8g\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
+    },
+    {
+      "name": "moving a part snaps it to the grid and its wires follow",
+      "ok": true,
+      "detail": "R1 y 96, wire starts 192,96"
+    },
+    {
+      "name": "Rotate turns the part 90° and the wire stays on its pin",
+      "ok": true,
+      "detail": "rot 90, wire starts 160,128"
+    },
+    {
+      "name": "Label… edits the designator and value",
+      "ok": true,
+      "detail": "{\"open\":true,\"label\":\"R1\",\"value\":\"4.7 kΩ\"}"
+    },
+    {
+      "name": "a template drops a whole circuit; its designators move past the ones in use",
+      "ok": true,
+      "detail": "15 templates; R1 C1 V1 R3 R2"
+    },
+    {
+      "name": "one Undo takes the whole template back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "saved: JSON keeps symbols and tied wires; SVG draws them with real text",
+      "ok": true,
+      "detail": "7 symbols in the SVG"
     }
   ]
 }

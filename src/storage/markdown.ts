@@ -12,6 +12,23 @@ export function drawingIdsIn(text: string): string[] {
   return out;
 }
 
+/** The drawing id in a picture's file name (ink_<id>.svg), or null. */
+export function drawingIdInName(name: string): string | null {
+  const m = /(?:^|[/\\])(ink_[a-z0-9]{6,24})\.svg$/.exec(name.split(/[?#|]/)[0]);
+  return m && DRAWING_ID_RE.test(m[1]) ? m[1] : null;
+}
+
+/**
+ * The drawing an SVG belongs to, from the flag InkBridge writes into it: the data-inkbridge-id
+ * attribute (0.4.0 and later) or the comment every InkBridge SVG starts with (all versions).
+ * Only the start of the file is read; the flag is always there.
+ */
+export function drawingIdInSvg(svg: string): string | null {
+  const head = svg.slice(0, 1024);
+  const m = /<svg\b[^>]*\sdata-inkbridge-id="(ink_[a-z0-9]{6,24})"/.exec(head) ?? /<!-- InkBridge drawing (ink_[a-z0-9]{6,24}) /.exec(head);
+  return m && DRAWING_ID_RE.test(m[1]) ? m[1] : null;
+}
+
 export function referencesDrawing(text: string, id: string): boolean {
   return text.includes(`${id}.svg`);
 }
@@ -50,4 +67,43 @@ export function removeEmbed(text: string, id: string): { text: string; removed: 
 export function planInsertion(lineText: string, embed: string): { atLineEnd: boolean; text: string } {
   if (lineText.trim() === "") return { atLineEnd: false, text: embed + "\n" };
   return { atLineEnd: true, text: "\n" + embed + "\n" };
+}
+
+/**
+ * Where a display-maths block for an equation goes: right under the drawing's embed, after any maths
+ * blocks already placed there (so several equations keep their order). `after` is the line it follows,
+ * or -1 for the end of the note (no embed). Dollar signs would end the block early, so they are
+ * taken out of the LaTeX.
+ */
+export function planMathBlock(text: string, drawingId: string, tex: string): { after: number; block: string[] } {
+  const body = tex.replace(/\$/g, "").replace(/\r\n?/g, "\n").trim();
+  const block = ["$$", ...body.split("\n"), "$$"];
+  const lines = text.split("\n");
+  let at = lines.findIndex((l) => l.includes(`${drawingId}.svg`));
+  if (at < 0) return { after: -1, block };
+  // Skip maths blocks that already follow the drawing (blank lines between them included).
+  let i = at + 1;
+  for (;;) {
+    let j = i;
+    while (j < lines.length && lines[j].trim() === "") j++;
+    if (j >= lines.length || lines[j].trim() !== "$$") break;
+    let k = j + 1;
+    while (k < lines.length && lines[k].trim() !== "$$") k++;
+    if (k >= lines.length) break; // unclosed: leave it alone
+    at = k;
+    i = k + 1;
+  }
+  return { after: at, block };
+}
+
+/** The note with the block put in (see planMathBlock). */
+export function insertMathBlock(text: string, drawingId: string, tex: string): { text: string; underDrawing: boolean } {
+  const { after, block } = planMathBlock(text, drawingId, tex);
+  const lines = text.split("\n");
+  if (after < 0) {
+    while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+    return { text: [...lines, "", ...block, ""].join("\n"), underDrawing: false };
+  }
+  lines.splice(after + 1, 0, "", ...block);
+  return { text: lines.join("\n"), underDrawing: true };
 }

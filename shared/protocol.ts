@@ -5,7 +5,7 @@
 // Every message carries the protocol version `v` and a type. Messages tied to a drawing
 // carry sessionId; ordered stroke traffic carries a per-session sequence number `seq`.
 import {
-  LIMITS, ValidationError, validateDrawing, validateOps, isDrawingId,
+  LIMITS, ValidationError, cleanText, validateDrawing, validateOps, isDrawingId,
   type Background, type InkColor, type InkDrawing, type StrokeOp,
 } from "./drawing";
 
@@ -38,7 +38,20 @@ export interface DrawingDefaults {
 export interface Features {
   /** Handwriting recognition (Windows' built-in recognizer, offline, on the PC). */
   recognize: boolean;
+  /** Equations: typeset LaTeX, and read handwritten maths once the model is downloaded. */
+  math?: boolean;
 }
+
+/** Why a maths request could not be answered. */
+export type MathFailure =
+  /** The recognition model is not downloaded yet; Obsidian is asking the user. */
+  | "setup"
+  /** The user said no to the download (Settings → InkBridge can still get it). */
+  | "declined"
+  | "busy"
+  | "failed"
+  /** The LaTeX could not be typeset. */
+  | "invalid";
 
 /** One recognised line: each word with its candidate spellings, best first. */
 export interface RecognizedLine { words: string[][] }
@@ -87,7 +100,13 @@ export type ClientMessage =
   /** The iPad asks Obsidian to start a new drawing at the cursor of the note it shows. */
   | { v: number; type: "DRAWING_REQUEST" }
   /** Recognise handwriting. strokes: one flat [x, y, x, y, ...] list per stroke. */
-  | { v: number; type: "RECOGNIZE"; requestId: number; strokes: number[][] };
+  | { v: number; type: "RECOGNIZE"; requestId: number; strokes: number[][] }
+  /** Read handwritten maths as LaTeX (and typeset it). Same stroke format as RECOGNIZE. */
+  | { v: number; type: "RECOGNIZE_MATH"; requestId: number; strokes: number[][] }
+  /** Typeset LaTeX into an outline the page can draw. */
+  | { v: number; type: "RENDER_MATH"; requestId: number; tex: string }
+  /** Put LaTeX into the note, as a display-maths block under the drawing. */
+  | { v: number; type: "INSERT_MATH"; sessionId: string; tex: string };
 
 // ---------- WebSocket: server -> client ----------
 export type ServerMessage =
@@ -105,7 +124,11 @@ export type ServerMessage =
   | { v: number; type: "SESSION_ERROR"; code: string; message: string; sessionId?: string }
   | { v: number; type: "DEVICE_REVOKED" }
   | { v: number; type: "RECOGNIZED"; requestId: number; ok: true; lines: RecognizedLine[] }
-  | { v: number; type: "RECOGNIZED"; requestId: number; ok: false; reason: "unavailable" | "busy" | "failed"; message: string };
+  | { v: number; type: "RECOGNIZED"; requestId: number; ok: false; reason: "unavailable" | "busy" | "failed"; message: string }
+  /** An equation: LaTeX plus its outline (em units, origin top-left, M/L/Q/C/Z only) and size in em. */
+  | { v: number; type: "MATH"; requestId: number; ok: true; tex: string; d: string; w: number; h: number }
+  | { v: number; type: "MATH"; requestId: number; ok: false; reason: MathFailure; message: string; tex?: string }
+  | { v: number; type: "MATH_INSERTED"; ok: boolean; message: string };
 
 export type ServerMessageOf<T extends ServerMessage["type"]> = Extract<ServerMessage, { type: T }>;
 
@@ -125,6 +148,18 @@ function doc(v: unknown): InkDrawing {
   const d = validateDrawing(v);
   if (!isDrawingId(d.id)) throw new ValidationError("bad drawing id");
   return d;
+}
+
+function requestId(v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 1e12) throw new ValidationError("bad requestId");
+  return v;
+}
+
+/** LaTeX from the network: plain text, bounded, not empty. */
+function texSource(v: unknown): string {
+  const t = cleanText(v).trim();
+  if (!t || t.length > LIMITS.maxTexChars) throw new ValidationError("bad LaTeX");
+  return t;
 }
 
 function recognizeStrokes(v: unknown): number[][] {
@@ -171,8 +206,12 @@ export function parseClientMessage(raw: string): ClientMessage {
     case "DRAWING_REQUEST":
       return { v, type: "DRAWING_REQUEST" };
     case "RECOGNIZE":
-      if (typeof m.requestId !== "number" || !Number.isInteger(m.requestId) || m.requestId < 0 || m.requestId > 1e12) throw new ValidationError("bad requestId");
-      return { v, type: "RECOGNIZE", requestId: m.requestId, strokes: recognizeStrokes(m.strokes) };
+    case "RECOGNIZE_MATH":
+      return { v, type: m.type, requestId: requestId(m.requestId), strokes: recognizeStrokes(m.strokes) };
+    case "RENDER_MATH":
+      return { v, type: "RENDER_MATH", requestId: requestId(m.requestId), tex: texSource(m.tex) };
+    case "INSERT_MATH":
+      return { v, type: "INSERT_MATH", sessionId: sessionId(m.sessionId), tex: texSource(m.tex) };
     default:
       throw new ValidationError("unknown message type");
   }
