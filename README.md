@@ -2,6 +2,10 @@
   <img src="docs/images/banner.png" alt="InkBridge, by AMNLAB: handwriting, maths and engineering diagrams from your iPad, live in your Obsidian notes." width="100%">
 </p>
 
+<h3 align="center">Write on your iPad. It appears in your Obsidian note.</h3>
+
+<p align="center">Handwriting, LaTeX maths and circuit or network diagrams, drawn with Apple Pencil, live at your cursor, and saved in your vault as SVG you can edit again.</p>
+
 <p align="center">
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#features"><b>Features</b></a> &nbsp;·&nbsp;
@@ -51,7 +55,7 @@ Circle words with **Aa**. The handwriting recognizer built into Windows reads th
   <img src="docs/media/maths.gif" alt="Side by side: the iPad and the note in Obsidian. Omega equals 2 pi f is handwritten and circled with the sum tool; the panel shows the LaTeX and the note gets a $$ block that Obsidian renders as an equation. The handwriting is replaced by the typeset equation. Then the integral from 0 to 1 of x dx is written, read and added the same way, and Finish saves the drawing with both equations in the note." width="100%">
 </p>
 
-Circle a formula with **∑** to get LaTeX: fractions, integrals, derivatives, roots, powers and indices, Greek letters and matrices. Check it, then **Add to note** as a `$$` block, **Replace** the ink with the typeset equation, or copy the LaTeX. Double-tap an equation to change it later.
+Circle a formula with **∑** to get LaTeX: fractions, integrals, derivatives, roots, powers and indices, Greek letters and matrices. Check it, then **Add to note**: it moves into the note as a `$$` block and leaves the drawing (Undo brings the ink back; a drawing with nothing else in it adds no picture). Or **Replace** the ink with the typeset equation, or copy the LaTeX. Double-tap an equation to change it later.
 
 Recognition runs on your computer with a model that InkBridge downloads once (134 MB) the first time it starts. Typing LaTeX works without it. See [Privacy and security](#privacy-and-security) for what is downloaded.
 
@@ -166,17 +170,20 @@ npm run build
 ## Use
 
 1. Open InkBridge on the iPad. It connects and shows the note you are in.
-2. Put the cursor where the drawing belongs, then start a drawing: right-click → **Start writing on the iPad**, the pen icon in the ribbon, the command **InkBridge: Start writing**, or **New drawing here** on the iPad.
+2. Put the cursor where the drawing belongs, then start a drawing: press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> (once you have set it, see below), right-click → **Start writing on the iPad**, click the pen icon in the ribbon, run the command **InkBridge: Start writing**, or tap **New drawing here** on the iPad.
 3. Write, then tap **Finish** and keep typing. **⋯ → Finish and start the next drawing** adds the next one just below.
 
-The status bar shows the connection (`✎ iPad connected`, `✎ Drawing → note.md`); click it for details. You can assign a hotkey to *Start writing* in *Settings → Hotkeys*.
+> [!TIP]
+> **Set the hotkey once:** *Settings → Hotkeys*, search for **InkBridge: Start writing**, select **+** and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>. InkBridge doesn't set a hotkey by itself, so that it never takes over one you already use; `install.ps1 -Hotkey` sets it for you when it is free. On a Mac, pick another combination: <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> opens Obsidian's developer tools.
+
+The status bar shows the connection (`✎ iPad connected`, `✎ Drawing → note.md`); click it for details.
 
 <details>
 <summary><b>Commands</b></summary>
 
 | Command | What it does |
 |---|---|
-| Start writing | Inserts a drawing at the cursor and opens it on the iPad |
+| Start writing | Inserts a drawing at the cursor and opens it on the iPad (suggested hotkey <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>) |
 | Edit drawing | Reopens the drawing on the cursor line |
 | Connection status | Server address, devices, the current drawing |
 | Pair new device | Opens a 5-minute pairing window |

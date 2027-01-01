@@ -93,10 +93,16 @@ export class ObsidianHost implements DrawingHost {
     return this.writeText(null, this.folder(), doc.id + ".svg", this.renderSvg(doc, "InkBridge — draw on your iPad"));
   }
 
-  async deleteDrawing(id: string): Promise<void> {
+  async deleteDrawing(id: string, blank = false): Promise<void> {
     for (const ext of [".json", ".svg"]) {
       const f = this.find(id + ext);
-      if (f) await this.app.fileManager.trashFile(f);
+      if (!f) continue;
+      // A blank new drawing's file is the placeholder InkBridge wrote a moment ago: nothing of the
+      // user's is in it, so it is deleted outright. Sending it to the system trash fails on vaults
+      // on a network drive (Windows has no Recycle Bin there): Obsidian then shows an error and
+      // the file stays behind. Anything with ink still follows the "Deleted files" setting.
+      if (blank) await this.app.vault.delete(f);
+      else await this.app.fileManager.trashFile(f);
     }
   }
 

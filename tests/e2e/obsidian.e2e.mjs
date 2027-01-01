@@ -549,8 +549,15 @@ try {
     const nm = await page.js(`(app.workspace.getLeavesOfType("markdown").find(l => l.view.file?.path === ${JSON.stringify(sm.session.note.path)})?.view.editor.getValue()) ?? ""`);
     const at = nm.indexOf(`${sm.session.drawingId}.svg`), blk = nm.indexOf(`$$\n${r5.tex}\n$$`);
     check("Add to note puts the LaTeX as a $$ block right under the drawing (in the open editor, before it is saved)", ins.ok && /under the drawing/.test(ins.message) && at >= 0 && blk > at && !nm.slice(at, blk).includes("![["), ins.message);
-    await ib(`ib.manager.cancel()`);
-    await ipad.next("DRAWING_ENDED").catch(() => undefined);
+    // The iPad took the ink out (it is in the note now): Finish on an empty new drawing adds no picture
+    ipad.inbox = ipad.inbox.filter((m) => m.type !== "DRAWING_ENDED"); // earlier sessions' endings
+    ipad.send({ type: "DRAWING_FINISH", sessionId: sm.session.sessionId, seq: 0, doc: { ...sm.session.doc, strokes: [] } });
+    const endM = await ipad.next("DRAWING_ENDED");
+    await sleep(600);
+    const nm2 = await page.js(`(app.workspace.getLeavesOfType("markdown").find(l => l.view.file?.path === ${JSON.stringify(sm.session.note.path)})?.view.editor.getValue()) ?? ""`);
+    const leftFiles = await page.js(`app.vault.getFiles().filter(f => f.name.startsWith(${JSON.stringify(sm.session.drawingId)})).length`);
+    check("Finish with nothing left in the drawing: no picture in the note, the $$ block stays where it was", !nm2.includes(sm.session.drawingId) && nm2.includes(`$$\n${r5.tex}\n$$`) && leftFiles === 0 && /no picture/.test(endM.detail ?? ""),
+      `${JSON.stringify(endM)} files=${leftFiles}; ${JSON.stringify(nm2.slice(Math.max(0, nm2.indexOf("$$") - 40), nm2.indexOf("$$") + 40))}`);
   }
 
   // ---- optional: README screenshots with real Apple Pencil strokes (--showcase) ----

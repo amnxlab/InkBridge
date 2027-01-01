@@ -69,7 +69,11 @@ export class FsHost implements DrawingHost {
     await fs.writeFile(f, svg);
   }
 
-  async deleteDrawing(id: string) {
+  /** [id, blank] of every delete, so tests can see which way a drawing went. */
+  deletes: [string, boolean][] = [];
+
+  async deleteDrawing(id: string, blank = false) {
+    this.deletes.push([id, blank]);
     for (const ext of [".json", ".svg"]) {
       const f = await this.findFile(id + ext);
       if (f) await fs.unlink(f);

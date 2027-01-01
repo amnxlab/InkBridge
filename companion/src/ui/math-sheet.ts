@@ -59,6 +59,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 export class MathSheet {
   private ed: Editing | null = null;
+  /** Add to note was sent: once Obsidian has the block, this ink leaves the drawing. */
+  private toNote: { ed: Editing; sessionId: string } | null = null;
   private seq = 1;
   private typingTimer = 0;
   private input = $<HTMLTextAreaElement>("mathInput");
@@ -139,7 +141,18 @@ export class MathSheet {
 
   onMessage(m: MathAnswer): void {
     if (m.type === "MATH_INSERTED") {
-      this.deps.toast(m.message, !m.ok);
+      const sent = this.toNote;
+      this.toNote = null;
+      if (!m.ok || !sent) {
+        this.deps.toast(m.message, !m.ok);
+        this.sync();
+        return;
+      }
+      // The equation is in the note now, so the drawing doesn't keep it too. Whatever else is
+      // drawn stays; a drawing left empty adds no picture when it is finished.
+      const gone = sent.sessionId === this.deps.session()?.sessionId ? this.deps.board.removeStrokes(sent.ed.remove.map((s) => s.id)) : 0;
+      if (this.ed === sent.ed) this.close();
+      this.deps.toast(gone ? `${m.message}; taken out of the drawing (Undo brings it back)` : m.message);
       return;
     }
     const ed = this.ed;
@@ -166,6 +179,7 @@ export class MathSheet {
   }
 
   close(): void {
+    // (an answer to Add to note can still arrive after this: the block is in the note, so the ink still goes)
     if (this.ed) window.clearTimeout(this.ed.timer);
     window.clearTimeout(this.typingTimer);
     this.ed = null;
@@ -191,7 +205,7 @@ export class MathSheet {
     $<HTMLButtonElement>("mathApply").disabled = !has;
     const tex = this.input.value.trim();
     $<HTMLButtonElement>("mathCopy").disabled = !tex;
-    $<HTMLButtonElement>("mathNote").disabled = !tex || !this.deps.session();
+    $<HTMLButtonElement>("mathNote").disabled = !tex || !this.deps.session() || (!!this.ed && this.toNote?.ed === this.ed);
   }
 
   private typed(): void {
@@ -254,7 +268,13 @@ export class MathSheet {
 
   private addToNote(): void {
     const tex = this.input.value.trim(), ses = this.deps.session();
-    if (!tex || !ses) return;
-    if (!this.deps.send({ type: "INSERT_MATH", sessionId: ses.sessionId, tex })) this.deps.toast("Not connected to Obsidian.", true);
+    if (!tex || !ses || !this.ed || this.toNote?.ed === this.ed) return;
+    if (!this.deps.send({ type: "INSERT_MATH", sessionId: ses.sessionId, tex })) {
+      this.deps.toast("Not connected to Obsidian.", true);
+      return;
+    }
+    this.toNote = { ed: this.ed, sessionId: ses.sessionId };
+    this.status("Adding to the note…");
+    this.sync();
   }
 }

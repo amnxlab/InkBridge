@@ -349,6 +349,66 @@ describe("drawing sessions", () => {
     expect((await c.next("DRAWING_ENDED")).reason).toBe("cancelled");
     expect(await fs.readFile(path.join(s.root, "n.md"), "utf8")).not.toContain(doc.id);
     expect(await s.host.findFile(doc.id + ".svg")).toBeNull();
+    // nothing drawn: only InkBridge's placeholder, deleted outright (no trash, which fails on network drives)
+    expect(s.host.deletes).toEqual([[doc.id, true]]);
+
+    // with ink, a cancelled drawing goes through the user's "Deleted files" setting
+    const d2 = await prepareNewDrawing(s, "n.md");
+    await s.manager.startNew(d2, { name: "n.md", path: "n.md" });
+    const sid2 = (await c.next("DRAWING_START")).session.sessionId;
+    c.send({ type: "STROKE_BATCH", sessionId: sid2, seq: 1, ops: [{ op: "add", strokes: [stroke()] }] });
+    await c.next("DRAWING_ACK");
+    c.send({ type: "DRAWING_CANCEL", sessionId: sid2 });
+    await c.next("DRAWING_ENDED");
+    expect(s.host.deletes.at(-1)).toEqual([d2.id, false]);
+  });
+
+  it("an empty drawing at Finish: a new one adds no picture (the note keeps its $$ block); an edited one leaves the note only when the iPad asked", async () => {
+    const s = await stack();
+    const dev = await pairDevice(s);
+    const c = await client(s, dev);
+    const doc = await prepareNewDrawing(s, "n.md");
+    await s.manager.startNew(doc, { name: "n.md", path: "n.md" });
+    const sid = (await c.next("DRAWING_START")).session.sessionId;
+    // Add to note put the equation under the embed, then took the ink out of the drawing
+    const notePath = path.join(s.root, "n.md");
+    const withEmbed = await fs.readFile(notePath, "utf8");
+    const line = withEmbed.split("\n").find((l) => l.includes(doc.id))!;
+    await fs.writeFile(notePath, withEmbed.replace(line, () => line + "\n\n$$\n\\omega=2\\pi f\n$$"));
+    c.send({ type: "DRAWING_FINISH", sessionId: sid, seq: 0, doc: { ...doc, strokes: [] } });
+    const ended = await c.next("DRAWING_ENDED");
+    expect(ended.reason).toBe("cancelled");
+    expect(ended.detail).toMatch(/no picture/);
+    const note = await fs.readFile(notePath, "utf8");
+    expect(note).not.toContain(doc.id);
+    expect(note).toContain("$$\n\\omega=2\\pi f\n$$");
+    expect(await s.host.findFile(doc.id + ".svg")).toBeNull();
+    expect(s.host.deletes).toEqual([[doc.id, true]]);
+
+    // A saved drawing emptied while editing: kept (as before) unless the iPad says removeEmpty
+    const d2 = await prepareNewDrawing(s, "n.md");
+    await s.manager.startNew(d2, { name: "n.md", path: "n.md" });
+    const sid2 = (await c.next("DRAWING_START")).session.sessionId;
+    c.send({ type: "DRAWING_FINISH", sessionId: sid2, seq: 1, doc: { ...d2, strokes: [stroke()] } });
+    expect((await c.next("DRAWING_SAVED")).rev).toBe(1);
+    await c.next("DRAWING_ENDED");
+    await s.manager.startEdit((await s.host.loadDrawing(d2.id))!, { name: "n.md", path: "n.md" });
+    const e1 = (await c.next("DRAWING_OPEN")).session.sessionId;
+    c.send({ type: "DRAWING_FINISH", sessionId: e1, seq: 1, doc: { ...s.manager.info!.doc, strokes: [] } });
+    expect((await c.next("DRAWING_SAVED")).rev).toBe(2);
+    await c.next("DRAWING_ENDED");
+    expect(await fs.readFile(notePath, "utf8")).toContain(d2.id);
+    await s.manager.startEdit((await s.host.loadDrawing(d2.id))!, { name: "n.md", path: "n.md" });
+    const e2 = (await c.next("DRAWING_OPEN")).session.sessionId;
+    c.send({ type: "DRAWING_FINISH", sessionId: e2, seq: 1, doc: { ...s.manager.info!.doc, strokes: [] }, removeEmpty: true });
+    const gone = await c.next("DRAWING_ENDED");
+    expect(gone.reason).toBe("cancelled");
+    expect(gone.detail).toMatch(/removed from the note/);
+    expect(await fs.readFile(notePath, "utf8")).not.toContain(d2.id);
+    expect(await s.host.findFile(d2.id + ".svg")).toBeNull();
+    expect(await s.host.findFile(d2.id + ".json")).toBeNull();
+    expect(s.host.deletes.at(-1)).toEqual([d2.id, false]); // saved work: through the trash setting
+    expect(s.manager.active).toBe(false);
   });
 
   it("follows a note rename and handles several drawings in one note", async () => {

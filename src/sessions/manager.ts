@@ -238,7 +238,7 @@ export class SessionManager {
         s.owner = c.deviceId;
         c.send({ v: V, type: "DRAWING_ACK", sessionId: s.sessionId, seq: s.seq });
         if (msg.type === "DRAWING_FINISH") {
-          await this.commit(c);
+          await this.commit(c, msg.removeEmpty === true);
           return;
         }
         if (msg.type === "DRAWING_SAVE") await this.autosave();
@@ -386,11 +386,16 @@ export class SessionManager {
     return this.run(() => this.cancelNow());
   }
 
-  private async commit(c: ClientConn | null): Promise<void> {
+  /** removeEmpty: an edited drawing left empty is taken out of its note (the iPad asked first). */
+  private async commit(c: ClientConn | null, removeEmpty = false): Promise<void> {
     const s = this.session;
     if (!s) return;
-    if (s.mode === "new" && s.doc.strokes.length === 0) {
-      await this.cancelNow("Empty drawing discarded.");
+    if (s.doc.strokes.length === 0 && (s.mode === "new" || removeEmpty)) {
+      // e.g. the only thing drawn was an equation, and Add to note moved it into the note
+      await this.cancelNow(
+        s.mode === "new" ? "Nothing was left in the drawing, so no picture was added." : "The empty drawing was removed from the note.",
+        true,
+      );
       return;
     }
     this.setState("saving");
@@ -436,13 +441,14 @@ export class SessionManager {
     this.end();
   }
 
-  private async cancelNow(message?: string): Promise<void> {
+  /** discard: also remove an edited drawing (its embeds and files), not only a new one. */
+  private async cancelNow(message?: string, discard = false): Promise<void> {
     const s = this.session;
     if (!s) return;
     try {
-      if (s.mode === "new") {
+      if (s.mode === "new" || discard) {
         for (const p of await this.host.notesReferencing(s.drawingId)) await this.host.removeEmbed(p, s.drawingId);
-        await this.host.deleteDrawing(s.drawingId);
+        await this.host.deleteDrawing(s.drawingId, s.mode === "new" && s.doc.strokes.length === 0);
       } else {
         const committed = await this.host.loadDrawing(s.drawingId);
         if (committed) await this.host.saveSvg(s.drawingId, this.host.renderSvg(committed));

@@ -1,5 +1,5 @@
 {
-  "at": "2027-01-01T03:27:35.868Z",
+  "at": "2027-01-01T05:35:29.312Z",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "results": [
     {
@@ -30,7 +30,7 @@
     {
       "name": "7 pen strokes transmitted as batches",
       "ok": true,
-      "detail": "98 ms to inject ~150 pen events"
+      "detail": "117 ms to inject ~150 pen events"
     },
     {
       "name": "pen pressure reaches Obsidian",
@@ -70,7 +70,7 @@
     {
       "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
       "ok": true,
-      "detail": "10 strokes in ink_xlz103n9mt"
+      "detail": "10 strokes in ink_blwndlsmr6"
     },
     {
       "name": "Finish saves and returns to the idle screen",
@@ -80,12 +80,12 @@
     {
       "name": "each drawing has JSON + SVG",
       "ok": true,
-      "detail": "ink_21kp98190w.json, ink_21kp98190w.svg, ink_xlz103n9mt.json, ink_xlz103n9mt.svg"
+      "detail": "ink_blwndlsmr6.json, ink_blwndlsmr6.svg, ink_kq5917kcb7.json, ink_kq5917kcb7.svg"
     },
     {
       "name": "both embeds are in the note, once each",
       "ok": true,
-      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_xlz103n9mt.svg]]⏎⏎![[InkBridge/ink_21kp98190w.svg]]⏎⏎"
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_blwndlsmr6.svg]]⏎⏎![[InkBridge/ink_kq5917kcb7.svg]]⏎⏎"
     },
     {
       "name": "SVG has paths and no placeholder",
@@ -190,7 +190,7 @@
     {
       "name": "New drawing here (on the iPad) starts a drawing in the note Obsidian shows",
       "ok": true,
-      "detail": "{\"id\":\"ink_vqisf97ns7\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
+      "detail": "{\"id\":\"ink_bz995itl46\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
     },
     {
       "name": "the Type tool and its typing bar are gone",
@@ -315,7 +315,17 @@
     {
       "name": "Add to note puts a $$ block under this drawing's embed",
       "ok": true,
-      "detail": "[[InkBridge/ink_vqisf97ns7.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
+      "detail": "[[InkBridge/ink_bz995itl46.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
+    },
+    {
+      "name": "Add to note moves the equation: the circled handwriting leaves the drawing, the rest stays, the sheet closes",
+      "ok": true,
+      "detail": "11 -> 3; Added under the drawing in sample_note.md; taken out of the drawing (Undo brings it back)"
+    },
+    {
+      "name": "Undo puts the handwriting back",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "Replace puts the typeset equation where the handwriting was, as tall as it",
@@ -340,7 +350,7 @@
     {
       "name": "Finish and start the next: saves, then a new drawing is ready",
       "ok": true,
-      "detail": "ink_vqisf97ns7"
+      "detail": "ink_bz995itl46"
     },
     {
       "name": "saved SVG: the note card in its colour, the equation as a path, no <text> or script",
@@ -385,7 +395,7 @@
     {
       "name": "Wire tool: pin-to-pin wire, routed with right angles, tied to both pins",
       "ok": true,
-      "detail": "{\"from\":{\"id\":\"k5yg7wlbzrr7\",\"port\":\"2\"},\"to\":{\"id\":\"fhlq4iusuz92\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
+      "detail": "{\"from\":{\"id\":\"8xgbotdp0uvt\",\"port\":\"2\"},\"to\":{\"id\":\"bdtwsjwa2bvz\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
     },
     {
       "name": "moving a part snaps it to the grid and its wires follow",

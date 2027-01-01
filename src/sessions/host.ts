@@ -12,8 +12,11 @@ export interface DrawingHost {
   saveDrawing(doc: InkDrawing, svg: string): Promise<void>;
   /** Overwrite (or create) only the rendered SVG, used for autosave/preview. */
   saveSvg(id: string, svg: string): Promise<void>;
-  /** Delete both files of a drawing, if they exist. */
-  deleteDrawing(id: string): Promise<void>;
+  /**
+   * Delete both files of a drawing, if they exist. Through the user's "Deleted files" setting,
+   * except `blank`: a new drawing with nothing drawn, whose only file is InkBridge's own placeholder.
+   */
+  deleteDrawing(id: string, blank?: boolean): Promise<void>;
   /** Vault paths of notes whose text embeds `<id>.svg`. */
   notesReferencing(id: string): Promise<string[]>;
   /** Remove the embed line of a drawing from a note. */

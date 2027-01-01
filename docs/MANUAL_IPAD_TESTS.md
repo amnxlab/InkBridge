@@ -66,7 +66,7 @@ Setup: install InkBridge in a **test vault first** (e.g. `.test-vault-obsidian`,
 - [ ] B5-4 Library → **Notes**: place a note with the Pencil and with a finger, write with the on-screen keyboard (the panel stays above it), recolour it, widen it with a side handle (the text re-wraps), move it.
 - [ ] B5-5 Obsidian: right after installing, a notice shows the maths model downloading and then says it is ready (no question). Circling an equation with ∑ reads it. Note the time for the first and the next equations: ______
 - [ ] B5-6 **Accuracy with real handwriting** (the model has only been measured on synthetic strokes). Write each with the Pencil, circle it with ∑, and note whether the LaTeX was exact, needed a small fix, or was wrong: `x^2+y^2=r^2` ___ · `\frac{a+b}{c}` ___ · `\int_0^1 x\,dx` ___ · `\frac{dy}{dx}` ___ · `\alpha+\beta=\gamma` ___ · `\sqrt{x+1}` ___ · `x_1+x_2` ___ · a 2 × 2 matrix ___ · `V=IR` ___ · `\sum_{n=1}^{N} a_n` ___
-- [ ] B5-7 Correct a misread with the keys and the keyboard; the preview follows. **Replace with equation** puts it where the ink was, about as tall; Undo brings the ink back. **Add to note** adds the `$$` block under the drawing and Obsidian renders it.
+- [ ] B5-7 Correct a misread with the keys and the keyboard; the preview follows. **Replace with equation** puts it where the ink was, about as tall; Undo brings the ink back. **Add to note** adds the `$$` block under the drawing, Obsidian renders it, and the handwriting leaves the drawing (Undo brings it back). A drawing with only that equation adds no picture at Finish.
 - [ ] B5-8 Finish: the equation in the note's SVG looks right in light and dark theme.
 
 ## C. Obsidian integration (core acceptance scenario)

@@ -1,4 +1,4 @@
-# Implementation status (2026-12-31, 0.4.1)
+# Implementation status (2026-12-31, 0.4.2)
 
 Legend: **✅ Verified** = exercised by an automated test that passed on this machine · **🟡 Implemented, not verified** · **⬜ Not done**.
 "Real Obsidian" = Obsidian 1.16.2 (Windows installer), run as an isolated instance on a disposable vault. "Simulated iPad" = a Node WebSocket client, or the real companion page in headless Edge with synthetic `pointerType:"pen"` events.
@@ -9,11 +9,11 @@ Legend: **✅ Verified** = exercised by an automated test that passed on this ma
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer, symbol library, maths) | `npm test` (with `INKBRIDGE_MATH_MODEL` set to a folder with the model, for the real-recognition test) | **120 / 120 passed** (119 + 1 skipped without the model folder) |
+| Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer, symbol library, maths) | `npm test` (with `INKBRIDGE_MATH_MODEL` set to a folder with the model, for the real-recognition test) | **121 / 121 passed** (120 + 1 skipped without the model folder) |
 | Type check | `npm run typecheck` | clean |
 | Obsidian plugin lint (eslint-plugin-obsidianmd), plugin code | | 0 errors, 2 warnings (2 older `document` uses in live-preview, which watches the main window on purpose) |
-| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` (with and without `INKBRIDGE_MATH_MODEL`) | **85 / 85 passed** both ways |
-| Real Obsidian end to end (0.4.1 build, real model download) | `npm run e2e:obsidian` | **59 / 59 passed** |
+| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` (with and without `INKBRIDGE_MATH_MODEL`) | **87 / 87 passed** both ways |
+| Real Obsidian end to end (0.4.2 build, real model download) | `npm run e2e:obsidian` | **60 / 60 passed** |
 
 ## 0.4.0 (part 2): handwriting to maths, Select redesign, sticky notes in the library; Type tool removed
 
@@ -26,6 +26,8 @@ Legend: **✅ Verified** = exercised by an automated test that passed on this ma
 | Accuracy on synthetic handwriting (8 formulas: powers, fractions, integral with limits, Greek, root, derivative, indices) | ✅ 7 / 8 exact in the unit test (the miss: a lone `c` read as `C`) · ⬜ **real Apple Pencil handwriting not measured** |
 | ∑ tool on the iPad page: circle → LaTeX → keys insert at the caret → live preview → Replace (at the ink's height) → double-tap to edit → Update keeps place and size | ✅ companion e2e (real recognition through the PoC server, and the "setup" answer without the model) · 🟡 on the iPad |
 | Add to note: `$$` block under the drawing's embed, after earlier blocks, through the open editor before it is saved | ✅ unit tests + real Obsidian e2e + companion e2e |
+| Add to note moves the equation: the circled ink leaves the drawing (Undo brings it back); an empty new drawing adds no picture at Finish and the `$$` block stays; an emptied saved drawing is removed only after the iPad asks | ✅ unit test + real Obsidian e2e + companion e2e; the iPad question checked once in real Obsidian with the iPad page (probe, not in a suite) |
+| Vault on a network drive (no Recycle Bin): an empty drawing that is moved, finished or cancelled leaves no file and raises no trash error; drawings with ink still follow *Deleted files* | ✅ unit tests (which way each file is deleted) + a real-Obsidian probe with the vault on a UNC path (reproduced the error before the fix, 3/3 after); not in a suite |
 | Select frame: corner resize, side stretch (ink), note widen keeping the other edge, round handle turns (quarter turn exact), one undo per drag | ✅ unit tests (transform/stretch) + companion e2e (resize, widen, turn, undo) |
 | Select: Shift+tap toggles, Cmd+A, double-tap edits text / notes / equations, bar contents by selection (note colours, turn, edit label) | ✅ companion e2e · 🟡 cursor shapes and the hover outline only checked by eye |
 | Sticky notes: Notes shelf (6 colours), place, write, recolour from the bar, widen (text wraps), move, edit | ✅ companion e2e + unit tests (wrap, card size, validation) · 🟡 dragging a note tile only through the shared library code |

@@ -94,7 +94,8 @@ export type ClientMessage =
   | { v: number; type: "DRAWING_LOADED"; sessionId: string }
   | { v: number; type: "STROKE_BATCH"; sessionId: string; seq: number; ops: StrokeOp[] }
   | { v: number; type: "DRAWING_SAVE"; sessionId: string; seq: number; doc: InkDrawing }
-  | { v: number; type: "DRAWING_FINISH"; sessionId: string; seq: number; doc: InkDrawing }
+  /** removeEmpty: the user agreed to remove an edited drawing that is now empty from its note. */
+  | { v: number; type: "DRAWING_FINISH"; sessionId: string; seq: number; doc: InkDrawing; removeEmpty?: boolean }
   | { v: number; type: "DRAWING_RESUME"; sessionId: string; seq: number; doc: InkDrawing }
   | { v: number; type: "DRAWING_CANCEL"; sessionId: string }
   /** The iPad asks Obsidian to start a new drawing at the cursor of the note it shows. */
@@ -199,8 +200,9 @@ export function parseClientMessage(raw: string): ClientMessage {
       return { v, type: m.type, sessionId: sessionId(m.sessionId) };
     case "STROKE_BATCH":
       return { v, type: "STROKE_BATCH", sessionId: sessionId(m.sessionId), seq: seq(m.seq), ops: validateOps(m.ops) };
-    case "DRAWING_SAVE":
     case "DRAWING_FINISH":
+      return { v, type: "DRAWING_FINISH", sessionId: sessionId(m.sessionId), seq: seq(m.seq), doc: doc(m.doc), ...(m.removeEmpty === true ? { removeEmpty: true } : {}) };
+    case "DRAWING_SAVE":
     case "DRAWING_RESUME":
       return { v, type: m.type, sessionId: sessionId(m.sessionId), seq: seq(m.seq), doc: doc(m.doc) };
     case "DRAWING_REQUEST":

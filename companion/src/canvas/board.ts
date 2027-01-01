@@ -637,6 +637,13 @@ export class Board {
   }
 
   /** Swap strokes for others in one undoable step (handwriting -> text or maths, edits). */
+  /** Take these strokes out (those still on the board), as one undoable step. */
+  removeStrokes(ids: string[]): number {
+    const strokes = ids.map((id) => this.entries.get(id)?.stroke).filter((s): s is Stroke => !!s);
+    if (strokes.length) this.commit([{ op: "remove", ids: strokes.map((s) => s.id) }], [{ op: "add", strokes }]);
+    return strokes.length;
+  }
+
   replace(remove: Stroke[], add: Stroke[]): void {
     const ops: StrokeOp[] = [{ op: "remove", ids: remove.map((s) => s.id) }, { op: "add", strokes: add }];
     const inverse: StrokeOp[] = [{ op: "remove", ids: add.map((s) => s.id) }, { op: "add", strokes: remove }];

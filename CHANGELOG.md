@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 — 2026-12-31
+
+- **Add to note moves the equation**: once the `$$` block is in the note, the circled handwriting (or the equation being edited) leaves the drawing, so it is not in the note twice. Undo brings it back. Everything else in the drawing stays.
+- A new drawing with nothing left in it at **Finish** adds no picture to the note; the `$$` blocks stay where they are. A saved drawing that is emptied while editing asks on the iPad first (**Remove drawing** / Cancel); removing it takes its embed out of the note and deletes its files through Obsidian's *Deleted files* setting.
+- Fixed: on a vault on a network drive, moving, finishing or cancelling an empty drawing showed Obsidian's "Failed to move … to the system trash" and left a placeholder SVG behind (Windows has no Recycle Bin on network drives). A blank new drawing's placeholder, which holds nothing of yours, is now deleted outright; anything with ink still follows the *Deleted files* setting.
+- The maths demo shows both paths: one equation moved to the note, one typeset in the drawing.
+
 ## 0.4.1 — 2026-12-31
 
 - **README rewritten** for the release: shorter, one demo per feature, install from the Community plugins directory, and a table of the files the maths download fetches (with versions, sources and SHA-256 hashes, including the ONNX Runtime WebAssembly file).

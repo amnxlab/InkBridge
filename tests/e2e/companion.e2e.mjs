@@ -519,6 +519,19 @@ try {
   const md = await fs.readFile(path.join(vault, "Notes/sample_note.md"), "utf8");
   const sesNow = await sess();
   check("Add to note puts a $$ block under this drawing's embed", md.indexOf(`${sesNow.drawingId}.svg`) < md.indexOf("$$\nI=\\frac{V}{R}\n$$"), md.slice(md.indexOf(sesNow.drawingId) - 12, md.indexOf(sesNow.drawingId) + 60).replace(/\n/g, "⏎"));
+  // The equation moved to the note: the circled handwriting leaves the drawing, the other ink stays
+  await sleep(550); // the iPad saves its copy 400 ms after a change
+  const toNote = { left: (await sess()).doc.strokes.length, shut: await js("document.getElementById('mathSheet').hidden"), toast: await js("document.getElementById('toast').textContent") };
+  check("Add to note moves the equation: the circled handwriting leaves the drawing, the rest stays, the sheet closes", toNote.left === inkCount - eqInk.length && toNote.left > 0 && toNote.shut && /Undo brings it back/.test(toNote.toast), `${inkCount} -> ${toNote.left}; ${toNote.toast}`);
+  await js("document.getElementById('undo').click()");
+  await sleep(550);
+  check("Undo puts the handwriting back", (await sess()).doc.strokes.length === inkCount);
+  // circle it again, and this time replace it in the drawing
+  await js("document.getElementById('mathTool').click()");
+  await pen(rect(eqB.x0 - 25, 52 + eqB.y0 - 25, eqB.x1 - eqB.x0 + 50, eqB.y1 - eqB.y0 + 50));
+  await waitFor(() => js("!document.getElementById('mathSheet').hidden && !document.getElementById('mathInput').disabled"), 90000, "maths answer again");
+  await js("(() => { const i = document.getElementById('mathInput'); i.value = 'I=\\\\frac{V}{R}'; i.dispatchEvent(new Event('input')); })()");
+  await waitFor(() => js("!document.getElementById('mathApply').disabled"), 10000, "typeset again");
   await js("document.getElementById('mathApply').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
   let doc2 = (await sess()).doc;

@@ -236,7 +236,8 @@ function onMessage(m: ServerMessage): void {
         const next = finishNext && m.reason === "finished";
         finishNext = false;
         endLocal();
-        toast(m.detail && m.reason !== "finished" ? `${msg} — ${m.detail}` : msg);
+        // a discarded empty drawing explains itself; "cancelled" would sound like lost work
+        toast(m.reason === "cancelled" && m.detail ? m.detail : m.detail && m.reason !== "finished" ? `${msg} — ${m.detail}` : msg);
         if (next) requestDrawing();
       }
       break;
@@ -335,9 +336,10 @@ function localOp(ops: StrokeOp[]): void {
   persistSoon();
 }
 
-function sendSnapshot(type: "DRAWING_SAVE" | "DRAWING_FINISH"): boolean {
+function sendSnapshot(type: "DRAWING_SAVE" | "DRAWING_FINISH", removeEmpty = false): boolean {
   if (!session) return false;
-  const ok = conn.send({ type, sessionId: session.sessionId, seq: session.seq, doc: session.doc });
+  const base = { sessionId: session.sessionId, seq: session.seq, doc: session.doc };
+  const ok = conn.send(type === "DRAWING_FINISH" && removeEmpty ? { type, ...base, removeEmpty } : { type, ...base });
   if (ok) session.outbox = [];
   return ok;
 }
@@ -1079,21 +1081,33 @@ on("fitBtn", () => { board.fit(); renderTools(); });
 on("finish", () => finish());
 on("finishNext", () => {
   $("menu").classList.remove("show");
-  if (session && finish()) finishNext = true;
+  finish(true);
 });
 on("newHere", () => requestDrawing());
-function finish(): boolean {
-  if (!session || finishing) return false;
+/** next: start a new drawing once this one is saved. */
+function finish(next = false): void {
+  if (!session || finishing) return;
   if (textEdit) closeText();
   math.close();
-  if (!sendSnapshot("DRAWING_FINISH")) {
-    toast("Not connected — your ink is safe on this iPad. Press Finish again once connected.", true);
-    return false;
+  if (session.mode === "edit" && session.doc.strokes.length === 0) {
+    // A saved drawing that is now empty (e.g. its equation went to the note): ask before it leaves the note.
+    const id = session.sessionId;
+    void ask("This drawing is empty now. Remove it from the note? Its files are deleted as set in Obsidian's “Deleted files” setting.", "Remove drawing", true).then((yes) => {
+      if (yes && session?.sessionId === id && !finishing) sendFinish(next, true);
+    });
+    return;
   }
+  sendFinish(next, false);
+}
+function sendFinish(next: boolean, removeEmpty: boolean): void {
+  if (!sendSnapshot("DRAWING_FINISH", removeEmpty)) {
+    toast("Not connected — your ink is safe on this iPad. Press Finish again once connected.", true);
+    return;
+  }
+  finishNext = next;
   finishing = true;
   renderTools();
   window.setTimeout(() => { if (finishing) { finishing = false; finishNext = false; renderTools(); } }, 15000);
-  return true;
 }
 on("moreBtn", () => { closePops(); $("menu").classList.toggle("show"); });
 document.addEventListener("pointerdown", (e) => {
