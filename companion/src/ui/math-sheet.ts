@@ -7,6 +7,7 @@ import type { Board, Selection } from "../canvas/board";
 import type { LocalSession } from "../connection/store";
 import { randomToken } from "../connection/store";
 import { mostCommonColor, recognitionStrokes } from "./ink";
+import { make } from "./dom";
 
 type WithoutV<T> = T extends unknown ? Omit<T, "v"> : never;
 type Outgoing = WithoutV<Extract<ClientMessage, { type: "RECOGNIZE_MATH" | "RENDER_MATH" | "INSERT_MATH" }>>;
@@ -64,7 +65,7 @@ export class MathSheet {
 
   constructor(private deps: MathSheetDeps) {
     $("mathKeys").replaceChildren(...KEYS.map((k) => {
-      const b = document.createElement("button");
+      const b = make("button");
       b.className = "chip key";
       b.textContent = k.label;
       b.title = k.title;

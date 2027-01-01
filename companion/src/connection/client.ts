@@ -2,6 +2,7 @@
 // exponential-backoff reconnect. iPadOS suspends Safari in the background, so we
 // also reconnect immediately when the page becomes visible or the network returns.
 import { PROTOCOL_VERSION, isServerMessage, type PairRequestReply, type PairStatusReply, type ServerMessage } from "../../../shared/protocol";
+import { http } from "./http";
 import type { DeviceCreds } from "./store";
 
 export type ConnState = "offline" | "connecting" | "connected" | "unauthorized";
@@ -158,7 +159,7 @@ export class Connection {
 
 // ---------- pairing ----------
 export async function requestPairing(deviceName: string): Promise<PairRequestReply | { type: "PAIR_REJECTED"; reason: string }> {
-  const r = await fetch("/api/pair", {
+  const r = await http("/api/pair", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: "PAIR_REQUEST", v: PROTOCOL_VERSION, deviceName }),
@@ -167,6 +168,6 @@ export async function requestPairing(deviceName: string): Promise<PairRequestRep
 }
 
 export async function pollPairing(requestId: string, pollSecret: string): Promise<PairStatusReply> {
-  const r = await fetch(`/api/pair/status?id=${encodeURIComponent(requestId)}`, { headers: { "X-InkBridge-Poll": pollSecret }, cache: "no-store" });
+  const r = await http(`/api/pair/status?id=${encodeURIComponent(requestId)}`, { headers: { "X-InkBridge-Poll": pollSecret }, cache: "no-store" });
   return (await r.json()) as PairStatusReply;
 }

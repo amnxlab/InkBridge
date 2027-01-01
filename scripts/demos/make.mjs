@@ -2,7 +2,7 @@
 //   npm run demos                 every demo
 //   npm run demos -- tools select just these
 // Needs Windows with Edge and Obsidian installed, and Python 3 with Pillow (for gif.py).
-// Set INKBRIDGE_MATH_MODEL to a folder with the maths model for the ∑ part of "handwriting".
+// Set INKBRIDGE_MATH_MODEL to a folder with the maths model (needed by "maths" and "handwriting").
 import { execFileSync } from "child_process";
 import { mkdirSync } from "fs";
 
@@ -11,7 +11,9 @@ const GIFS = [
   ["overview", "obsidian", ["--width", "1200", "--labels", "iPad (Safari)|Obsidian on your computer"]],
   ["tools", "ipad", ["--width", "880"]],
   ["handwriting", "ipad", ["--width", "880"]],
+  ["maths", "obsidian", ["--width", "1200", "--labels", "iPad (Safari)|Obsidian on your computer"]],
   ["circuit", "ipad", ["--width", "880"]],
+  ["networks", "ipad", ["--width", "880"]],
   ["templates", "ipad", ["--width", "880"]],
   ["select", "ipad", ["--width", "880"]],
 ];

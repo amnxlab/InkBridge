@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — 2026-12-31
+
+- **README rewritten** for the release: shorter, one demo per feature, install from the Community plugins directory, and a table of the files the maths download fetches (with versions, sources and SHA-256 hashes, including the ONNX Runtime WebAssembly file).
+- New demos: **handwriting to maths** with real Obsidian next to the iPad (formulas become LaTeX, `$$` blocks rendered in the note, equations typeset in the drawing), and **network diagrams** built from the Network shelf. Handwriting to text has its own shorter demo.
+- The maths model now downloads with Obsidian's `requestUrl` instead of `fetch`. Progress moves once per file; turning the download off still keeps nothing of a file in flight.
+- iPad: **Clear drawing**, **Cancel drawing** and **Forget this computer** ask in the app's own dialog instead of Safari's `confirm()`; Cancel and Escape keep everything.
+- iPad: a part's **Value** field suggests an example that fits the part (*Gateway* for a router, *24 V* for power parts) instead of *10 kΩ* for everything.
+- The iPad page's element creation, HTTP requests and local storage each go through one small helper (that code runs in Safari, where Obsidian's `createEl`, `requestUrl` and `App#saveLocalStorage` do not exist).
+- Plugin description mentions network diagrams.
+
 ## 0.4.0 — 2026-12-31
 
 Engineering diagrams, handwritten maths, a redesigned Select and sticky notes in the library, all on the iPad. The Type tool is gone.

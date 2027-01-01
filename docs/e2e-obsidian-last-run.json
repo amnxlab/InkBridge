@@ -1,11 +1,16 @@
 {
-  "at": "2027-01-01T02:21:47.584Z",
+  "at": "2027-01-01T03:22:16.758Z",
   "obsidian": "1.16.2 (installer)",
   "results": [
     {
       "name": "plugin loads in real Obsidian and the server listens",
       "ok": true,
       "detail": "[\"http://192.168.1.50:18766\",\"http://100.64.0.10:18766\"]"
+    },
+    {
+      "name": "right after install the maths model downloads by itself, with a progress notice (no question)",
+      "ok": true,
+      "detail": "InkBridge: downloading the handwriting-to-maths model (one time, 134 MB)… 0%"
     },
     {
       "name": "test instance uses its own trust store, not this computer's",
@@ -35,12 +40,12 @@
     {
       "name": "Ctrl+Alt+I starts a drawing pinned to the note",
       "ok": true,
-      "detail": "ink_ffidpwmxln"
+      "detail": "ink_aly4v4tdnp"
     },
     {
       "name": "embed inserted on its own line right under the cursor line",
       "ok": true,
-      "detail": "[\"Drawings go below this line.\",\"![[ink_ffidpwmxln.svg]]\",\"\"]"
+      "detail": "[\"Drawings go below this line.\",\"![[ink_aly4v4tdnp.svg]]\",\"\"]"
     },
     {
       "name": "placeholder SVG exists before any ink",
@@ -115,7 +120,7 @@
     {
       "name": "editing updates the same files (rev 2), no duplicates",
       "ok": true,
-      "detail": "rev 2, files ink_ffidpwmxln.json,ink_ffidpwmxln.svg"
+      "detail": "rev 2, files ink_aly4v4tdnp.json,ink_aly4v4tdnp.svg"
     },
     {
       "name": "no unplaced drawings after rename",
@@ -140,7 +145,7 @@
     {
       "name": "…and clicking it opens that drawing on the iPad with its strokes",
       "ok": true,
-      "detail": "ink_ffidpwmxln, 7 strokes"
+      "detail": "ink_aly4v4tdnp, 7 strokes"
     },
     {
       "name": "while a drawing is open on the iPad, hovering it shows no button",
@@ -155,12 +160,12 @@
     {
       "name": "a renamed picture is found by its flag; after asking, it gets its name back and opens on the iPad",
       "ok": true,
-      "detail": "This picture is InkBridge drawing ink_ffidpwmxln, renamed to “my circuit.svg”. InkBridge k"
+      "detail": "This picture is InkBridge drawing ink_aly4v4tdnp, renamed to “my circuit.svg”. InkBridge k"
     },
     {
       "name": "files unchanged by opening and cancelling (still rev 2, no duplicates)",
       "ok": true,
-      "detail": "ink_ffidpwmxln.json,ink_ffidpwmxln.svg"
+      "detail": "ink_aly4v4tdnp.json,ink_aly4v4tdnp.svg"
     },
     {
       "name": "deleted anchor: drawing kept and listed as unplaced (never placed elsewhere)",
@@ -180,7 +185,7 @@
     {
       "name": "after a crash Obsidian restores the unfinished drawing",
       "ok": true,
-      "detail": "{\"state\":\"recovering\",\"id\":\"ink_ugpomawa3v\",\"n\":2}"
+      "detail": "{\"state\":\"recovering\",\"id\":\"ink_7we3f53q0d\",\"n\":2}"
     },
     {
       "name": "the paired iPad reconnects after restart without pairing",
@@ -215,7 +220,7 @@
     {
       "name": "New drawing on the iPad: Obsidian starts one at the cursor of the open note",
       "ok": true,
-      "detail": "ink_1h1j800czk"
+      "detail": "ink_los5pz3ofd"
     },
     {
       "name": "a second request while ink is open is refused, nothing lost",
@@ -225,7 +230,7 @@
     {
       "name": "Obsidian typesets LaTeX in its maths worker (no model needed)",
       "ok": true,
-      "detail": "11130 chars, 6.39 × 2.31 em, 108 ms incl. worker start"
+      "detail": "11130 chars, 6.39 × 2.31 em, 92 ms incl. worker start"
     },
     {
       "name": "bad LaTeX comes back as a readable error",
@@ -233,9 +238,9 @@
       "detail": "That LaTeX can't be shown: Missing close brace"
     },
     {
-      "name": "maths model seeded from a local copy (--seed-math): the download itself was NOT tested in this run",
+      "name": "the download completes; every file verified (size + SHA-256), nothing half-written",
       "ok": true,
-      "detail": ""
+      "detail": "134 MB, ready 37 s after launch; null"
     },
     {
       "name": "typing LaTeX still typesets while the model downloads (progress events don't stop the worker)",
@@ -265,12 +270,12 @@
     {
       "name": "handwriting is read as LaTeX inside Obsidian (worker + pix2text-mfr), then typeset",
       "ok": true,
-      "detail": "\"\\\\frac{d y}{d x}\" in 2262 ms (loads the model)"
+      "detail": "\"\\\\frac{d y}{d x}\" in 2076 ms (loads the model)"
     },
     {
       "name": "a second equation is quicker (the model stays loaded)",
       "ok": true,
-      "detail": "\"x^{2}+y^{2}=r^{2}\" in 1960 ms"
+      "detail": "\"x^{2}+y^{2}=r^{2}\" in 1882 ms"
     },
     {
       "name": "Add to note puts the LaTeX as a $$ block right under the drawing (in the open editor, before it is saved)",

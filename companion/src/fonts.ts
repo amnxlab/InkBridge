@@ -2,6 +2,7 @@
 // text keeps rendering offline, parsed with the same code the plugin uses for the SVG.
 import { FONT_IDS, type FontId } from "../../shared/drawing";
 import { FontBook, fontUrl } from "../../shared/fonts";
+import { http } from "./connection/http";
 import { store } from "./connection/store";
 
 const buffers = new Map<FontId, ArrayBuffer>();
@@ -36,7 +37,7 @@ export function ensureFont(id: FontId): Promise<boolean> {
   }
   let p = loading.get(id);
   if (!p) {
-    p = fetch(fontUrl(id))
+    p = http(fontUrl(id))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((buf) => {
         buffers.set(id, buf);

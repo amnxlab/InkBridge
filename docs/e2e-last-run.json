@@ -1,5 +1,5 @@
 {
-  "at": "2027-01-01T02:09:13.393Z",
+  "at": "2027-01-01T03:27:35.868Z",
   "browser": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "results": [
     {
@@ -30,7 +30,7 @@
     {
       "name": "7 pen strokes transmitted as batches",
       "ok": true,
-      "detail": "85 ms to inject ~150 pen events"
+      "detail": "98 ms to inject ~150 pen events"
     },
     {
       "name": "pen pressure reaches Obsidian",
@@ -70,7 +70,7 @@
     {
       "name": "no ink lost across Wi-Fi drop + Obsidian restart (10 strokes committed)",
       "ok": true,
-      "detail": "10 strokes in ink_k8qxq2njkv"
+      "detail": "10 strokes in ink_xlz103n9mt"
     },
     {
       "name": "Finish saves and returns to the idle screen",
@@ -80,12 +80,12 @@
     {
       "name": "each drawing has JSON + SVG",
       "ok": true,
-      "detail": "ink_jbfegyt7sp.json, ink_jbfegyt7sp.svg, ink_k8qxq2njkv.json, ink_k8qxq2njkv.svg"
+      "detail": "ink_21kp98190w.json, ink_21kp98190w.svg, ink_xlz103n9mt.json, ink_xlz103n9mt.svg"
     },
     {
       "name": "both embeds are in the note, once each",
       "ok": true,
-      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_k8qxq2njkv.svg]]⏎⏎![[InkBridge/ink_jbfegyt7sp.svg]]⏎⏎"
+      "detail": "## D Flip-Flop Timing⏎⏎The output updates on the active clock edge.⏎⏎![[InkBridge/ink_xlz103n9mt.svg]]⏎⏎![[InkBridge/ink_21kp98190w.svg]]⏎⏎"
     },
     {
       "name": "SVG has paths and no placeholder",
@@ -190,7 +190,7 @@
     {
       "name": "New drawing here (on the iPad) starts a drawing in the note Obsidian shows",
       "ok": true,
-      "detail": "{\"id\":\"ink_m474r1q6u9\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
+      "detail": "{\"id\":\"ink_vqisf97ns7\",\"mode\":\"new\",\"note\":{\"name\":\"sample_note.md\",\"path\":\"Notes/sample_note.md\"}}"
     },
     {
       "name": "the Type tool and its typing bar are gone",
@@ -315,7 +315,7 @@
     {
       "name": "Add to note puts a $$ block under this drawing's embed",
       "ok": true,
-      "detail": "[[InkBridge/ink_m474r1q6u9.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
+      "detail": "[[InkBridge/ink_vqisf97ns7.svg]]⏎⏎$$⏎I=\\frac{V}{R}⏎$$⏎⏎"
     },
     {
       "name": "Replace puts the typeset equation where the handwriting was, as tall as it",
@@ -340,7 +340,7 @@
     {
       "name": "Finish and start the next: saves, then a new drawing is ready",
       "ok": true,
-      "detail": "ink_m474r1q6u9"
+      "detail": "ink_vqisf97ns7"
     },
     {
       "name": "saved SVG: the note card in its colour, the equation as a path, no <text> or script",
@@ -385,7 +385,7 @@
     {
       "name": "Wire tool: pin-to-pin wire, routed with right angles, tied to both pins",
       "ok": true,
-      "detail": "{\"from\":{\"id\":\"tpuczss8veak\",\"port\":\"2\"},\"to\":{\"id\":\"i6lqcqci4k8g\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
+      "detail": "{\"from\":{\"id\":\"k5yg7wlbzrr7\",\"port\":\"2\"},\"to\":{\"id\":\"fhlq4iusuz92\",\"port\":\"1\"},\"pts\":[192,160,272,160,272,240,288,240]}"
     },
     {
       "name": "moving a part snaps it to the grid and its wires follow",
@@ -400,7 +400,12 @@
     {
       "name": "Label… edits the designator and value",
       "ok": true,
-      "detail": "{\"open\":true,\"label\":\"R1\",\"value\":\"4.7 kΩ\"}"
+      "detail": "{\"open\":true,\"label\":\"R1\",\"hint\":\"10 kΩ\",\"value\":\"4.7 kΩ\"}"
+    },
+    {
+      "name": "the value's example suits the part (10 kΩ for a resistor, not for a router)",
+      "ok": true,
+      "detail": "resistor \"10 kΩ\", router \"Gateway\""
     },
     {
       "name": "a template drops a whole circuit; its designators move past the ones in use",
@@ -411,6 +416,11 @@
       "name": "one Undo takes the whole template back",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "Clear drawing asks in the app's own dialog; Cancel and Escape keep the ink, Clear clears, Undo brings it back",
+      "ok": true,
+      "detail": "{\"asked\":{\"open\":true,\"text\":\"Clear the whole drawing? You can undo this.\",\"yes\":\"Clear\"},\"n0\":13,\"kept\":13,\"closed\":true,\"cleared\":0,\"back\":13}"
     },
     {
       "name": "saved: JSON keeps symbols and tied wires; SVG draws them with real text",

@@ -12,6 +12,7 @@ import { flat, flipStrokes, rotateStrokes, route, snap, symbolBox, worldPorts } 
 import { followWires, type WireEnd } from "../../../shared/symbols/wiring";
 import { randomToken, type ShapeKind, type Tool } from "../connection/store";
 import { ensureFont, fontBook } from "../fonts";
+import { make } from "../ui/dom";
 
 interface Entry { stroke: Stroke; path: Path2D; box: [number, number, number, number]; look?: SymbolLook; fill?: Path2D | null }
 
@@ -137,8 +138,8 @@ export class Board {
 
   constructor(container: HTMLElement, private opts: BoardOptions) {
     this.el = container;
-    this.base = document.createElement("canvas");
-    this.live = document.createElement("canvas");
+    this.base = make("canvas");
+    this.live = make("canvas");
     this.base.className = "layer";
     this.live.className = "layer live";
     container.append(this.base, this.live);

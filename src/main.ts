@@ -24,7 +24,8 @@ import { makeRecognizeHandler } from "./recognition/handler";
 import * as mathWorker from "./generated/math-worker";
 import { MathEngine, workerFromCode } from "./math/engine";
 import { makeMathHandler } from "./math/handler";
-import { MODEL_BYTES, MathModel, fetchWithProgress, type ModelStorage } from "./math/model";
+import { downloadFile } from "./math/download";
+import { MODEL_BYTES, MathModel, type ModelStorage } from "./math/model";
 
 export default class InkBridgePlugin extends Plugin {
   override settings: InkBridgeSettings = { ...DEFAULT_SETTINGS };
@@ -152,7 +153,7 @@ export default class InkBridgePlugin extends Plugin {
       mkdir: async (p) => { if (!(await a.exists(p))) await a.mkdir(p); },
       size: async (p) => (await a.stat(p))?.size ?? null,
     };
-    this.mathModel = new MathModel(storage, normalizePath(`${pluginDir}/math`), fetchWithProgress);
+    this.mathModel = new MathModel(storage, normalizePath(`${pluginDir}/math`), downloadFile);
     const code = (mathWorker as { MATH_WORKER: string }).MATH_WORKER;
     this.mathEngine = new MathEngine(workerFromCode(code), this.mathModel, (m) => console.warn("InkBridge:", m));
     let wasReady = false;

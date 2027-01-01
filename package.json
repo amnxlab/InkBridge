@@ -1,8 +1,8 @@
 {
   "name": "inkbridge",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
-  "description": "Write, sketch and draw circuit and engineering diagrams on your iPad with Apple Pencil, live in your note as editable SVG. Turns handwriting into text and LaTeX maths with an offline model (downloads once, 134 MB). No cloud.",
+  "description": "Write, sketch and draw circuit, network and engineering diagrams on your iPad with Apple Pencil, live in your note as editable SVG. Turns handwriting into text and LaTeX maths with an offline model (downloads once, 134 MB). No cloud.",
   "author": "AMNLAB",
   "license": "MIT",
   "homepage": "https://github.com/amnxlab/InkBridge#readme",

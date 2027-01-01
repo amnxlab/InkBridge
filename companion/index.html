@@ -150,6 +150,11 @@
   <div id="libHint" class="lib-hint">Tap an item, then tap the page — or drag it onto the page.</div>
 </aside>
 
+<section id="confirmSheet" class="sheet small confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmText" hidden>
+  <p id="confirmText"></p>
+  <div class="sheet-row"><span class="grow"></span><button id="confirmNo" class="plain">Cancel</button><button id="confirmYes" class="primary">OK</button></div>
+</section>
+
 <section id="symSheet" class="sheet small" hidden>
   <div class="sheet-head"><strong id="symTitle">Label</strong><span id="symKind" class="muted"></span></div>
   <div class="sym-fields">

@@ -156,30 +156,3 @@ export class MathModel {
     return { wasm, encoder, decoder, tokenizer: new TextDecoder().decode(tok) };
   }
 }
-
-/**
- * Streaming download with progress (fetch). Hugging Face and jsDelivr both allow cross-origin
- * requests, which is what Obsidian's window makes.
- */
-export const fetchWithProgress: Fetcher = async (url, progress, signal) => {
-  const res = await fetch(url, { signal, redirect: "follow", credentials: "omit", cache: "no-store" });
-  if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}.`);
-  const reader = res.body?.getReader();
-  if (!reader) return await res.arrayBuffer();
-  const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.byteLength;
-    progress(got);
-  }
-  const out = new Uint8Array(got);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out.buffer;
-};

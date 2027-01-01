@@ -604,12 +604,31 @@ try {
   ws1 = await wires();
   check("Rotate turns the part 90° and the wire stays on its pin", r1r.rot === 90 && ws1[0].pts[0] === 160 && ws1[0].pts[1] === 128 && ortho(ws1[0]), `rot ${r1r.rot}, wire starts ${ws1[0].pts.slice(0, 2)}`);
   await js("document.getElementById('selEdit').click()");
-  const sheet = await js("({ open: !document.getElementById('symSheet').hidden, label: document.getElementById('symLabel').value })");
+  const sheet = await js("({ open: !document.getElementById('symSheet').hidden, label: document.getElementById('symLabel').value, hint: document.getElementById('symValue').placeholder })");
   await js("(() => { const v = document.getElementById('symValue'); v.value = '4.7 kΩ'; document.getElementById('symApply').click(); })()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
   const r1l = (await symbols()).find((s) => s.id === r1.id);
   check("Label… edits the designator and value", (await sel()).edit === "Label…" && sheet.open && sheet.label === "R1" && r1l.value === "4.7 kΩ" && r1l.label === "R1", JSON.stringify({ ...sheet, value: r1l.value }));
   await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  // the value's example fits the part: ohms for a resistor, not for a router
+  {
+    const before = (await symbols()).length;
+    const q = await js("document.getElementById('libSearch').value");
+    await search("router");
+    await sleep(150);
+    await mouse([await tileAt('[data-key="s:network.router"]')]);
+    await pen([[BX + 560, BY + 560]]);
+    await sleep(550); // the iPad saves its copy 400 ms after a change
+    await js("document.getElementById('selEdit').click()");
+    const hint = await js("document.getElementById('symValue').placeholder");
+    await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await js("document.getElementById('undo').click()");
+    await sleep(550); // the iPad saves its copy 400 ms after a change
+    await search(q);
+    await sleep(150);
+    check("the value's example suits the part (10 kΩ for a resistor, not for a router)", sheet.hint === "10 kΩ" && hint && hint !== "10 kΩ" && (await symbols()).length === before, `resistor "${sheet.hint}", router "${hint}"`);
+    await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  }
   // a template, renumbered around the parts already on the page
   await js("document.querySelector('[data-shelf=templates]').click()");
   const tpls = await js("document.querySelectorAll('#libBody .lib-tile').length");
@@ -632,6 +651,31 @@ try {
   check("one Undo takes the whole template back", (await symbols()).length === 2 && (await wires()).length === 1);
   await js("document.getElementById('redo').click()");
   await sleep(550); // the iPad saves its copy 400 ms after a change
+  // Clear drawing asks in the app's own dialog (not Safari's confirm()): Cancel and Escape keep the ink
+  {
+    const n0 = (await sess()).doc.strokes.length;
+    const dlg = () => js("({ open: !document.getElementById('confirmSheet').hidden, text: document.getElementById('confirmText').textContent, yes: document.getElementById('confirmYes').textContent })");
+    await js("document.getElementById('clearBtn').click()");
+    await sleep(150);
+    const asked = await dlg();
+    await js("document.getElementById('confirmNo').click()");
+    await js("document.getElementById('clearBtn').click()");
+    await sleep(100);
+    await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await sleep(550); // the iPad saves its copy 400 ms after a change
+    const kept = (await sess()).doc.strokes.length, closed = !(await dlg()).open;
+    await js("document.getElementById('clearBtn').click()");
+    await sleep(100);
+    await js("document.getElementById('confirmYes').click()");
+    await sleep(550);
+    const cleared = (await sess()).doc.strokes.length;
+    await js("document.getElementById('undo').click()");
+    await sleep(550);
+    const back = (await sess()).doc.strokes.length;
+    check("Clear drawing asks in the app's own dialog; Cancel and Escape keep the ink, Clear clears, Undo brings it back",
+      asked.open && /Clear the whole drawing/.test(asked.text) && asked.yes === "Clear" && kept === n0 && closed && cleared === 0 && back === n0,
+      JSON.stringify({ asked, n0, kept, closed, cleared, back }));
+  }
   const diagId = (await sess()).drawingId;
   await js("document.getElementById('finish').click()");
   // the SVG exists from the start (placeholder); the JSON appears when Finish commits

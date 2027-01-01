@@ -7,8 +7,8 @@ import { spawn, execSync } from "child_process";
 import { promises as fs, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import os from "os";
 import path from "path";
-import { NO_THROTTLE, OVERLAY, Recorder, actor, browserPath, connect, sleep, waitFor } from "./lib.mjs";
-import { W, H, demoInk } from "./ipad.mjs";
+import { NO_THROTTLE, OVERLAY, Recorder, actor, browserPath, connect, loop, sleep, waitFor } from "./lib.mjs";
+import { W, H, demoInk, kit } from "./ipad.mjs";
 
 const ROOT = path.resolve(".");
 const OBSIDIAN = path.join(process.env.LOCALAPPDATA, "Programs", "Obsidian", "Obsidian.exe");
@@ -32,7 +32,24 @@ The controller is the bus master; each board answers on its own address.
 - Address of PC-2 before wiring.
 `;
 
-export async function startObsidian({ dark = true } = {}) {
+const MATH_TEXT = `# Lab notebook
+
+## Rotating shaft
+
+The encoder reads the shaft speed in revolutions per second.
+
+### Working
+
+
+### To check
+
+- Sign of the angle at start-up.
+`;
+
+/** Which note each scene writes in. */
+const NOTES = { maths: MATH_TEXT };
+
+export async function startObsidian({ dark = true, text = NOTE_TEXT } = {}) {
   const scratch = path.join(os.tmpdir(), "inkbridge-demo-obsidian");
   rmSync(scratch, { recursive: true, force: true });
   const vault = path.join(scratch, "Engineering notes");
@@ -51,7 +68,7 @@ export async function startObsidian({ dark = true } = {}) {
   writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["inkbridge"]));
   writeFileSync(path.join(vault, ".obsidian", "appearance.json"), JSON.stringify({ theme: dark ? "obsidian" : "moonstone", baseFontSize: 19 }));
   writeFileSync(path.join(vault, ".obsidian", "app.json"), JSON.stringify({ showInlineTitle: false, livePreview: true }));
-  writeFileSync(path.join(vault, NOTE), NOTE_TEXT);
+  writeFileSync(path.join(vault, NOTE), text);
   writeFileSync(path.join(userDir, "obsidian.json"), JSON.stringify({ vaults: { inkbridgedemo0001: { path: vault, ts: Date.now(), open: true } } }));
   const flags = ["--disable-features=CalculateNativeWinOcclusion", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"];
   const obs = spawn(OBSIDIAN, [`--user-data-dir=${userDir}`, `--remote-debugging-port=${ODBG}`, ...flags], { stdio: "ignore", env: { ...process.env, USERPROFILE: home, HOME: home } });
@@ -84,7 +101,6 @@ export async function startObsidian({ dark = true } = {}) {
   const p = await connect(BDBG, (t) => t.type === "page");
   await p.send("Page.enable");
   await p.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
-  await p.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await p.send("Page.reload");
   await waitFor(() => p.js("!!document.getElementById('pairBtn')"), 15000, "iPad page");
   const a = actor(p);
@@ -206,6 +222,62 @@ export const scenes = {
     await rec.wait(1500);
     await rec.stop(1500);
   },
+
+  /** Maths: handwriting on the iPad becomes LaTeX in the note, rendered by Obsidian. */
+  async maths(ctx, rec) {
+    const { o, page, a } = ctx;
+    const k = kit(ctx);
+    // a drawing under "### Working" (the overview shows how it starts)
+    await o.js(`(() => { const e = app.workspace.activeEditor.editor; const l = e.getValue().split("\\n").indexOf("### Working") + 1; e.focus(); e.setCursor({ line: l, ch: 0 }); })()`);
+    await o.js(`app.commands.executeCommandById("inkbridge:start-writing")`);
+    await waitFor(() => page.js("document.getElementById('idle').hidden && !document.getElementById('finish').disabled"), 10000, "drawing on the iPad");
+    await page.js("document.getElementById('toast').className = 'toast'; __demo.dot(false)");
+    await sleep(800);
+    await rec.start();
+    a.caption(1, "Write a formula with Apple Pencil");
+    await rec.wait(500);
+    const formula = async (node, at, seed) => {
+      await k.tool("pen");
+      const b = await k.write(node, { seed, ox: at[0], oy: at[1], size: 54 });
+      await rec.wait(300);
+      return b;
+    };
+    const circle = async (b) => {
+      await k.tool("math");
+      const [l, t] = await k.at(b.x0, b.y0), [r, bt] = await k.at(b.x1, b.y1);
+      await a.pen(loop(l, t, r, bt, 26), { dt: 9 });
+      await rec.until(() => page.js("!document.getElementById('mathSheet').hidden && !document.getElementById('mathInput').disabled"), 90000, "maths answer");
+      return page.js("document.getElementById('mathInput').value");
+    };
+    const inNote = (tex) => o.js(`app.workspace.activeEditor.editor.getValue().includes(${JSON.stringify(tex)})`);
+    const b1 = await formula(["\\omega", "=", "2", "\\pi", "f"], [150, 60], 11);
+    a.caption(2, "Circle it with ∑: an offline model reads the LaTeX");
+    const t1 = await circle(b1);
+    console.log("maths read 1:", JSON.stringify(t1));
+    await rec.wait(1800);
+    a.caption(3, "Add to note: a $$ block under the drawing, rendered by Obsidian");
+    await a.click("#mathNote", { wait: 300 });
+    await rec.until(() => inNote(t1), 5000, "block in the note");
+    await rec.wait(1400);
+    a.caption(4, "Replace the ink: the equation stays typeset in the drawing");
+    await a.click("#mathApply", { wait: 1400 });
+    a.caption(5, "Integrals, fractions, roots, Greek letters");
+    const b2 = await formula({ int: ["x", "dx"], lo: "0", hi: "1" }, [170, 300], 10);
+    const t2 = await circle(b2);
+    console.log("maths read 2:", JSON.stringify(t2));
+    await rec.wait(1400);
+    await a.click("#mathNote", { wait: 300 });
+    await rec.until(() => inNote(t2), 5000, "second block");
+    await a.click("#mathApply", { wait: 1200 });
+    a.caption(6, "Finish: drawing and LaTeX stay in the note");
+    await a.click("#finish", { wait: 400 });
+    await rec.until(() => page.js("!document.getElementById('idle').hidden"), 10000, "finished");
+    await page.js("__demo.dot(false)");
+    await rec.wait(1800);
+    a.caption(0, "");
+    await rec.wait(600);
+    await rec.stop(1500);
+  },
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve("scripts/demos/obsidian.mjs")) {
@@ -214,7 +286,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve("scripts/d
   let ctx;
   try {
     for (const name of want) {
-      ctx = await startObsidian();
+      ctx = await startObsidian({ text: NOTES[name] });
       await pairWithObsidian(ctx);
       const rec = new Recorder([ctx.page, ctx.o], path.resolve(".demo-rec", name), { fps: 10 });
       ctx.a.clock = rec;

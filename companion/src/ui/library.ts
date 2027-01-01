@@ -5,6 +5,7 @@ import { NOTE_COLORS, renderSvg } from "../../../shared/render";
 import { ALL_SYMBOLS, CATEGORIES, getSymbol, groupsOf, searchSymbols, type CategoryId, type Std, type SymbolDef } from "../../../shared/symbols";
 import { instantiate, TEMPLATES, type Template } from "../../../shared/symbols/templates";
 import { ghostNote, type Board, type Placing } from "../canvas/board";
+import { make } from "./dom";
 
 export type Shelf = "recent" | "notes" | "templates" | CategoryId;
 
@@ -114,7 +115,7 @@ export class Library {
       ...CATEGORIES.map((c) => ({ id: c.id, name: SHORT[c.id], title: c.name })),
     ];
     $("libShelves").replaceChildren(...shelves.map((s) => {
-      const b = document.createElement("button");
+      const b = make("button");
       b.dataset.shelf = s.id;
       b.textContent = s.name;
       b.title = s.title;
@@ -164,21 +165,21 @@ export class Library {
   }
 
   private heading(t: string): HTMLElement {
-    const h = document.createElement("div");
+    const h = make("div");
     h.className = "lib-group";
     h.textContent = t;
     return h;
   }
 
   private note(t: string): HTMLElement {
-    const p = document.createElement("p");
+    const p = make("p");
     p.className = "lib-note";
     p.textContent = t;
     return p;
   }
 
   private grid(symbols: SymbolDef[], showCat: boolean): HTMLElement {
-    const g = document.createElement("div");
+    const g = make("div");
     g.className = "lib-grid";
     for (const s of symbols) {
       const img = this.images.get(s.id) ?? tileImage([{ id: "t", t: 0, color: inkHex(), width: 3, pen: false, kind: "symbol", sym: s.id, pts: [0, 0, 0] }]);
@@ -190,7 +191,7 @@ export class Library {
   }
 
   private templateGrid(list: Template[]): HTMLElement {
-    const g = document.createElement("div");
+    const g = make("div");
     g.className = "lib-grid wide";
     let n = 0;
     for (const t of list) {
@@ -203,7 +204,7 @@ export class Library {
   }
 
   private noteGrid(): HTMLElement {
-    const g = document.createElement("div");
+    const g = make("div");
     g.className = "lib-grid notes";
     for (const id of NOTE_COLOR_IDS) {
       const key = `n:${id}`;
@@ -216,16 +217,16 @@ export class Library {
   }
 
   private tile(key: string, src: string, name: string, title: string): HTMLElement {
-    const b = document.createElement("button");
+    const b = make("button");
     b.className = "lib-tile";
     b.dataset.key = key;
     b.title = title;
     b.setAttribute("aria-label", title);
-    const img = document.createElement("img");
+    const img = make("img");
     img.src = src;
     img.alt = "";
     img.draggable = false;
-    const cap = document.createElement("span");
+    const cap = make("span");
     cap.textContent = name;
     b.append(img, cap);
     return b;

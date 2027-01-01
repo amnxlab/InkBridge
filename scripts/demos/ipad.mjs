@@ -104,7 +104,12 @@ export function kit(ctx) {
     libOpen: () => js("document.body.classList.contains('lib-open')"),
     async openLibrary() { if (!(await k.libOpen())) { await a.click("#moreBtn"); await a.click("#libBtn", { wait: 450 }); } },
     async closeLibrary() { if (await k.libOpen()) { await a.click("#moreBtn"); await a.click("#libBtn", { wait: 450 }); } await hidePops(page); },
-    shelf: (id) => a.click(`[data-shelf=${id}]`, { wait: 350 }),
+    async shelf(id) {
+      // the tab row scrolls sideways: bring the tab into view first, as a finger would
+      await js(`document.querySelector('[data-shelf=${id}]').scrollIntoView({ inline: "center", block: "nearest" })`);
+      await a.wait(200);
+      await a.click(`[data-shelf=${id}]`, { wait: 350 });
+    },
     async search(q) {
       await a.focus("#libSearch", { wait: 120 });
       await js("(() => { const i = document.getElementById('libSearch'); i.value = ''; i.dispatchEvent(new Event('input')); })()");
@@ -121,6 +126,8 @@ export function kit(ctx) {
     },
     /** tap a tile, then the page */
     async placeTile(key, x, y) {
+      // scrolls the shelf to the tile if it is out of view (a person scrolls to it)
+      if (await js(`(() => { const t = document.querySelector('[data-key="${key}"]'), r = t.getBoundingClientRect(), l = t.closest('.lib-body, .lib-list') ?? t.parentElement.parentElement, b = l.getBoundingClientRect(); if (r.top >= b.top && r.bottom <= b.bottom) return false; t.scrollIntoView({ block: "center" }); return true; })()`)) await a.wait(350);
       await a.click(`[data-key="${key}"]`, { wait: 300 });
       const [cx, cy] = await k.at(x, y);
       await a.glide(cx, cy, { pointerType: "pen" });
@@ -263,8 +270,8 @@ export const scenes = {
   async handwriting(ctx, rec) {
     const { page, a } = ctx, k = kit(ctx);
     await startDrawing(ctx);
-    const ink = demoInk({ scale: 1.3, dy: -150 });
-    // the diagram is drawn before the recording (the tools GIF shows drawing it)
+    const ink = demoInk();
+    // the diagram is drawn before the recording (the tools GIF shows drawing it); maths has its own GIF (obsidian.mjs)
     await page.js("document.querySelector('[data-tool=shape]').click(); document.querySelector('[data-tool=shape]').click(); document.querySelector('[data-shape=line]').click()");
     for (const s of ink.strokes.filter((s) => s.kind === "shape")) { const p = ink.pts(s); await a.pen(line(p[0][0], p[0][1], p.at(-1)[0], p.at(-1)[1], 18), { dt: 0 }); }
     await page.js("document.querySelector('[data-tool=pen]').click()");
@@ -295,23 +302,16 @@ export const scenes = {
       await a.click("#textApply", { wait: 800 });
     }
     console.log("recognizer read:", JSON.stringify(read));
-    await a.caption(3, "∑: write a formula…");
-    await k.tool("pen");
-    const node = [{ sup: "2", base: "x" }, "+", { sup: "2", base: "y" }, "=", { sup: "2", base: "r" }];
-    const b = await k.write(node, { seed: 7, ox: 330, oy: 555, size: 46 });
-    await a.wait(300);
-    await a.caption(4, "…circle it with ∑: LaTeX, typeset");
-    await k.tool("math");
-    const [l, t] = await k.at(b.x0, b.y0), [r, bt] = await k.at(b.x1, b.y1);
-    await a.pen(loop(l, t, r, bt, 24), { dt: 9 });
-    await a.clock.until(() => page.js("!document.getElementById('mathSheet').hidden && !document.getElementById('mathInput').disabled"), 90000, "maths answer");
-    const tex = await page.js("document.getElementById('mathInput').value");
-    console.log("maths read:", JSON.stringify(tex));
-    await a.wait(1700);
-    await a.caption(5, "Add to note ($$ block) and replace the ink");
-    await a.click("#mathNote", { wait: 1100 });
-    await a.click("#mathApply", { wait: 1000 });
-    await end(ctx, rec, 2200);
+    await a.caption(3, "Tap a text later to change its words, font or size");
+    const txt = (await k.strokes()).find((s) => s.kind === "text" && !s.note);
+    const [tx, ty] = await k.at(txt.pts[0] + 30, txt.pts[1] + 10);
+    await a.glide(tx, ty, { pointerType: "pen" });
+    await a.tap(tx, ty);
+    await a.clock.until(() => page.js("!document.getElementById('textSheet').hidden"), 5000, "text editor");
+    await a.wait(700);
+    await a.click('[data-font="patrick-hand"]', { wait: 700 });
+    await a.click("#textApply", { wait: 900 });
+    await end(ctx, rec, 2000);
   },
 
   /** Library sidebar → parts → wires → labels: an RC low-pass filter. */
@@ -377,6 +377,72 @@ export const scenes = {
   },
 
   /** Templates across the fields. */
+  async networks(ctx, rec) {
+    const { page, a } = ctx, k = kit(ctx);
+    await startDrawing(ctx);
+    await k.hideToast();
+    await rec.start();
+    await a.caption(1, "Networks: routers, switches, firewalls, hosts, cloud");
+    await a.wait(400);
+    await k.openLibrary();
+    await k.shelf("network");
+    await a.wait(900);
+    await a.caption(2, "Tap a part, tap the page");
+    const parts = [
+      ["network.cloud", 430, 84], ["network.firewall", 430, 196], ["network.router", 430, 304], ["network.switch", 430, 420],
+      ["network.access-point", 640, 304], ["network.pc", 250, 560], ["network.laptop", 430, 560], ["network.nas", 610, 560],
+    ];
+    for (const [id, x, y] of parts) await k.placeTile(`s:${id}`, x, y);
+    await k.escape();
+    await a.caption(3, "Wire tool: link port to port");
+    await k.tool("wire");
+    const st = await k.strokes();
+    const one = (id, i = 0) => st.filter((s) => s.kind === "symbol" && s.sym === id)[i];
+    const port = async (s, n) => (await k.ports(s.id)).find((p) => p.n === n);
+    const link = async (s, sn, t, tn) => {
+      const p = await port(s, sn), q = await port(t, tn);
+      const [x0, y0] = await k.at(p.x, p.y + (sn === "S" ? -2 : 0)), [x1, y1] = await k.at(q.x, q.y + (tn === "N" ? 2 : 0));
+      const mid = (y0 + y1) / 2;
+      await a.glide(x0, y0, { pointerType: "pen", steps: 8 });
+      const path = sn === "E" ? [[x0, y0], [x1, y1]] : [[x0, y0], [x0, mid], [x1, mid], [x1, y1]];
+      await a.pen(densify(path, 6).map((pt) => [pt[0], pt[1], 0.5]), { dt: 8 });
+      await k.settle();
+    };
+    const cloud = one("network.cloud"), fw = one("network.firewall"), r = one("network.router"), sw = one("network.switch");
+    const ap = one("network.access-point"), pc = one("network.pc"), lap = one("network.laptop"), nas = one("network.nas");
+    await link(cloud, "S", fw, "N");
+    await link(fw, "S", r, "N");
+    await link(r, "S", sw, "N");
+    await link(r, "E", ap, "W");
+    await link(sw, "S", pc, "N");
+    await link(sw, "S", lap, "N");
+    await link(sw, "S", nas, "N");
+    await k.closeLibrary();
+    await a.caption(4, "Name them: label and value on each part");
+    await k.tool("select");
+    const lab = async (s, value) => {
+      const [x, y] = await k.at(s.pts[0], s.pts[1]);
+      await a.glide(x, y, { pointerType: "pen" });
+      await a.tap(x, y);
+      await a.wait(300);
+      await a.click("#selEdit", { wait: 300 });
+      await a.focus("#symValue", { wait: 100 });
+      await page.js("document.getElementById('symValue').value = ''");
+      await a.type(value, { dt: 60 });
+      await a.click("#symApply", { wait: 450 });
+    };
+    await lab(cloud, "Internet");
+    await lab(r, "Gateway");
+    await lab(nas, "192.168.1.50");
+    await k.escape();
+    await a.caption(5, "Move a part: its links follow");
+    const [ax, ay] = await k.at(ap.pts[0], ap.pts[1]);
+    await a.glide(ax, ay, { pointerType: "pen" });
+    await a.pen(line(ax, ay, ax + 96, ay + 64, 20), { dt: 18 });
+    await k.settle();
+    await a.click("#selDone", { wait: 400 });
+    await end(ctx, rec, 2200);
+  },
   async templates(ctx, rec) {
     const { page, a } = ctx, k = kit(ctx);
     await startDrawing(ctx);

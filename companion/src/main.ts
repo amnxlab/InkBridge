@@ -12,6 +12,7 @@ import { randomToken, store, TOOLS, type InkTool, type LocalSession, type Prefs,
 import { ensureFont, preloadFonts } from "./fonts";
 import { mostCommonColor, recognitionStrokes } from "./ui/ink";
 import { Library, type Shelf } from "./ui/library";
+import { make } from "./ui/dom";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -441,12 +442,12 @@ function requestDrawing(): void {
 
 /** Sticky-note paper swatch. */
 function paperSwatch(id: NoteColor): HTMLButtonElement {
-  const b = document.createElement("button");
+  const b = make("button");
   b.className = "swatch paper";
   b.dataset.paper = id;
   b.title = `${NOTE_COLORS[id].name} note`;
   b.setAttribute("aria-label", b.title);
-  const i = document.createElement("i");
+  const i = make("i");
   i.style.background = NOTE_COLORS[id].fill;
   i.style.borderColor = NOTE_COLORS[id].edge;
   b.append(i);
@@ -455,12 +456,12 @@ function paperSwatch(id: NoteColor): HTMLButtonElement {
 
 /** Colour swatch button. Built with the DOM: the page's CSP rejects inline style attributes. */
 function swatch(c: string, data: Record<string, string>, label: string): HTMLButtonElement {
-  const b = document.createElement("button");
+  const b = make("button");
   b.className = "swatch";
   b.title = label;
   b.setAttribute("aria-label", label);
   Object.assign(b.dataset, data);
-  const i = document.createElement("i");
+  const i = make("i");
   if (c === "auto") i.className = "auto";
   else i.style.background = c;
   b.append(i);
@@ -611,10 +612,10 @@ function renderSizePop(): void {
   if (presets.dataset.tool !== t) {
     presets.dataset.tool = t;
     presets.replaceChildren(...PRESETS[t].map((w) => {
-      const b = document.createElement("button");
+      const b = make("button");
       b.dataset.psize = String(w);
       b.setAttribute("aria-label", `Thickness ${w}`);
-      const i = document.createElement("i");
+      const i = make("i");
       i.style.height = `${Math.max(1, Math.min(18, w * (t === "hl" ? 0.8 : 2)))}px`;
       b.append(i);
       return b;
@@ -717,7 +718,7 @@ function renderChips(): void {
   if (!te || te.manual || te.editing) return;
   te.lines.forEach((l, li) =>
     l.words.forEach((c, wi) => {
-      const b = document.createElement("button");
+      const b = make("button");
       b.className = "chip" + (c.length > 1 ? " more" : "");
       b.textContent = c[te.chosen[li][wi]] ?? c[0];
       if (c.length > 1) b.addEventListener("click", () => showAlternatives(b, li, wi));
@@ -732,7 +733,7 @@ function showAlternatives(anchor: HTMLElement, li: number, wi: number): void {
   const pop = $("altPop");
   pop.replaceChildren();
   te.lines[li].words[wi].forEach((cand, k) => {
-    const b = document.createElement("button");
+    const b = make("button");
     b.textContent = cand;
     b.className = k === te.chosen[li][wi] ? "on" : "";
     b.addEventListener("click", () => {
@@ -867,7 +868,7 @@ $("notePaper").replaceChildren(...NOTE_COLOR_IDS.map((id) => {
 }));
 
 $("fontChoices").replaceChildren(...FONT_IDS.map((id) => {
-  const b = document.createElement("button");
+  const b = make("button");
   b.dataset.font = id;
   b.className = `font f-${id}`;
   b.textContent = FONTS[id].label;
@@ -962,10 +963,14 @@ function openLabel(s: Stroke): void {
   lab.value = s.label ?? "";
   val.value = s.value ?? "";
   lab.placeholder = def?.prefix ? `${def.prefix}1` : "";
-  val.placeholder = def?.inner !== undefined && def.inner ? def.inner : "10 kΩ";
+  val.placeholder = def?.inner !== undefined && def.inner ? def.inner : (def && VALUE_HINT[def.cat]) || "";
   $("symSheet").hidden = false;
   (def?.inner !== undefined ? val : lab).focus();
 }
+/** An example value per category, so a router is not offered "10 kΩ". */
+const VALUE_HINT: Record<string, string> = {
+  analog: "10 kΩ", digital: "74HC00", embedded: "3.3 V", electrical: "400 V", power: "24 V", network: "Gateway", system: "Controller",
+};
 function closeLabel(): void {
   labelling = null;
   $("symSheet").hidden = true;
@@ -989,10 +994,10 @@ for (const id of ["symLabel", "symValue"])
   });
 
 // ---------- toolbar ----------
-function on(id: string, fn: () => void): void {
+function on(id: string, fn: () => unknown): void {
   $(id).addEventListener("click", (e) => {
     e.preventDefault();
-    fn();
+    void fn();
   });
 }
 for (const b of document.querySelectorAll<HTMLElement>("[data-tool]"))
@@ -1097,16 +1102,40 @@ document.addEventListener("pointerdown", (e) => {
   if (menu.classList.contains("show") && !menu.contains(t) && !$("moreBtn").contains(t)) menu.classList.remove("show");
   if (!t.closest(".pop") && !t.closest("#paletteBtn,#sizeBtn,#shapeTool,#wireTool,#selColor,[data-tool],.chip")) closePops();
 });
-on("clearBtn", () => {
+// ---------- confirm (the app's own dialog; Safari's confirm() blocks the page and looks foreign) ----------
+let confirmDone: ((ok: boolean) => void) | null = null;
+function ask(text: string, yes: string, danger = false): Promise<boolean> {
+  confirmDone?.(false);
+  $("confirmText").textContent = text;
+  const y = $("confirmYes");
+  y.textContent = yes;
+  y.classList.toggle("danger", danger);
+  $("confirmSheet").hidden = false;
+  y.focus();
+  return new Promise((resolve) => {
+    confirmDone = (ok) => {
+      confirmDone = null;
+      $("confirmSheet").hidden = true;
+      resolve(ok);
+    };
+  });
+}
+on("confirmYes", () => confirmDone?.(true));
+on("confirmNo", () => confirmDone?.(false));
+
+on("clearBtn", async () => {
   $("menu").classList.remove("show");
-  if (session && board.strokeCount && confirm("Clear the whole drawing? (You can undo this.)")) board.clear();
+  if (!session || !board.strokeCount) return;
+  if (await ask("Clear the whole drawing? You can undo this.", "Clear", true)) board.clear();
 });
-on("cancelBtn", () => {
+on("cancelBtn", async () => {
   $("menu").classList.remove("show");
   if (!session) return;
+  const id = session.sessionId;
   const msg = session.mode === "new" ? "Cancel this drawing? Its placeholder is removed from the note." : "Discard your changes to this drawing?";
-  if (!confirm(msg)) return;
-  if (!conn.send({ type: "DRAWING_CANCEL", sessionId: session.sessionId })) toast("Not connected — try again once connected.", true);
+  if (!(await ask(msg, session.mode === "new" ? "Cancel drawing" : "Discard", true))) return;
+  if (session?.sessionId !== id) return; // it ended while the question was open
+  if (!conn.send({ type: "DRAWING_CANCEL", sessionId: id })) toast("Not connected — try again once connected.", true);
 });
 on("exportGrid", () => {
   if (!session) return;
@@ -1115,9 +1144,9 @@ on("exportGrid", () => {
   persist();
   renderTools();
 });
-on("unpairBtn", () => {
+on("unpairBtn", async () => {
   $("menu").classList.remove("show");
-  if (!confirm("Forget this computer? You'll need to pair again (unsaved ink stays on this iPad).")) return;
+  if (!(await ask("Forget this computer? You'll need to pair again. Unsaved ink stays on this iPad.", "Forget", true))) return;
   store.setCreds(null);
   conn.stop();
   showPair();
@@ -1128,7 +1157,8 @@ document.addEventListener("keydown", (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (e.key === "Escape") {
     closePops();
-    if (labelling) closeLabel();
+    if (confirmDone) confirmDone(false);
+    else if (labelling) closeLabel();
     else if (board.placing) library.disarm();
     else if (textEdit) closeText();
     else if (math.open) math.close();

@@ -52,9 +52,14 @@ const K_SES = "inkbridge.session";
 const K_PREF = "inkbridge.prefs";
 const K_FONT = "inkbridge.font.";
 
+/** The page's own storage in Safari (this is not Obsidian, so App#saveLocalStorage does not exist). */
+function disk(): Storage {
+  return window.localStorage;
+}
+
 function read<T>(k: string): T | null {
   try {
-    const v = localStorage.getItem(k);
+    const v = disk().getItem(k);
     return v ? (JSON.parse(v) as T) : null;
   } catch {
     return null;
@@ -64,8 +69,8 @@ function read<T>(k: string): T | null {
 /** Returns false when storage is full or unavailable (e.g. private browsing). */
 function write(k: string, v: unknown): boolean {
   try {
-    if (v === null) localStorage.removeItem(k);
-    else localStorage.setItem(k, JSON.stringify(v));
+    if (v === null) disk().removeItem(k);
+    else disk().setItem(k, JSON.stringify(v));
     return true;
   } catch {
     return false;

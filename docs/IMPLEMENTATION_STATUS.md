@@ -1,4 +1,4 @@
-# Implementation status (2026-12-31, 0.4.0)
+# Implementation status (2026-12-31, 0.4.1)
 
 Legend: **✅ Verified** = exercised by an automated test that passed on this machine · **🟡 Implemented, not verified** · **⬜ Not done**.
 "Real Obsidian" = Obsidian 1.16.2 (Windows installer), run as an isolated instance on a disposable vault. "Simulated iPad" = a Node WebSocket client, or the real companion page in headless Edge with synthetic `pointerType:"pen"` events.
@@ -11,9 +11,9 @@ Legend: **✅ Verified** = exercised by an automated test that passed on this ma
 |---|---|---|
 | Unit + integration (real server and session manager, temp vault, fake iPad, real Windows recognizer, symbol library, maths) | `npm test` (with `INKBRIDGE_MATH_MODEL` set to a folder with the model, for the real-recognition test) | **120 / 120 passed** (119 + 1 skipped without the model folder) |
 | Type check | `npm run typecheck` | clean |
-| Obsidian plugin lint (eslint-plugin-obsidianmd), plugin code | | 0 errors, 3 warnings (`fetch` for the model download, kept for progress and cancel; 2 older `document` uses in live-preview) |
-| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` (with and without `INKBRIDGE_MATH_MODEL`) | **82 / 82 passed** both ways |
-| Real Obsidian end to end (0.4.0 build, real model download) | `npm run e2e:obsidian` | **57 / 57 passed** |
+| Obsidian plugin lint (eslint-plugin-obsidianmd), plugin code | | 0 errors, 2 warnings (2 older `document` uses in live-preview, which watches the main window on purpose) |
+| Companion in headless Edge ↔ PoC server | `npm run e2e:companion` (with and without `INKBRIDGE_MATH_MODEL`) | **85 / 85 passed** both ways |
+| Real Obsidian end to end (0.4.1 build, real model download) | `npm run e2e:obsidian` | **59 / 59 passed** |
 
 ## 0.4.0 (part 2): handwriting to maths, Select redesign, sticky notes in the library; Type tool removed
 
