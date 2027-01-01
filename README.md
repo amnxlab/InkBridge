@@ -2,10 +2,6 @@
   <img src="docs/images/banner.png" alt="InkBridge, by AMNLAB: handwriting, maths and engineering diagrams from your iPad, live in your Obsidian notes." width="100%">
 </p>
 
-<h3 align="center">Write on your iPad. It appears in your Obsidian note.</h3>
-
-<p align="center">Handwriting, LaTeX maths and circuit or network diagrams, drawn with Apple Pencil, live at your cursor, and saved in your vault as SVG you can edit again.</p>
-
 <p align="center">
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#features"><b>Features</b></a> &nbsp;·&nbsp;
@@ -13,6 +9,10 @@
   <a href="#privacy-and-security"><b>Privacy</b></a> &nbsp;·&nbsp;
   <a href="#documentation"><b>Docs</b></a>
 </p>
+
+<h3 align="center">Write on your iPad. It appears in your Obsidian note.</h3>
+
+<p align="center">Handwriting, LaTeX maths and circuit or network diagrams, drawn with Apple Pencil, live at your cursor, and saved in your vault as SVG you can edit again.</p>
 
 <p align="center">
   <img src="docs/media/overview.gif" alt="Side by side: the InkBridge page on an iPad and a note in Obsidian. Right-clicking in the note starts a drawing; each stroke written on the iPad appears in the note a moment later; Finish saves it. Hovering the drawing later shows Edit on iPad, which opens the same strokes on the iPad again." width="100%">
